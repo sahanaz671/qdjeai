@@ -1,3 +1,7 @@
+if (typeof window.logModuleError === "function") {
+  window.logModuleError("DEBUG:target-intel.js", "Script started");
+}
+
 (function () {
   const AIRLINE_PREFIXES = {
     DRK: "Drukair (Royal Bhutan Airlines)",
