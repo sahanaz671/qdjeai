@@ -1,7 +1,3 @@
-if (typeof window.logModuleError === "function") {
-  window.logModuleError("DEBUG:target-intel.js", "Script started");
-}
-
 (function () {
   const AIRLINE_PREFIXES = {
     DRK: "Drukair (Royal Bhutan Airlines)",
@@ -43,6 +39,7 @@ if (typeof window.logModuleError === "function") {
 
   function guessAirlineFromCallsign(callsign) {
     const clean = (callsign || "").trim().toUpperCase();
+    if (!clean || clean === "UNKNOWN") return "Unlisted / No Callsign Broadcast";
     const prefix = clean.slice(0, 3);
     return AIRLINE_PREFIXES[prefix] || "Commercial / Unlisted Operator";
   }
@@ -65,9 +62,7 @@ if (typeof window.logModuleError === "function") {
 
     const fallback = {
       operator: guessAirlineFromCallsign(item.shortLabel),
-      extraRoute: item.route || "Route data pending",
-      aircraftDetail: item.name,
-      image: ""
+      aircraftDetail: item.name
     };
 
     try {
