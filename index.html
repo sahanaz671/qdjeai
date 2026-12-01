@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -553,6 +552,7 @@
         errLogDrawer.textContent += `[${stamp}] [${source}] ${reason}\n`;
       }
     }
+    window.logModuleError = logModuleError;
 
     if (errLogToggle && errLogDrawer) {
       errLogToggle.addEventListener("click", (e) => {
@@ -661,11 +661,9 @@
         const x = i * 14;
         const y = Math.floor(st.y);
 
-        // Bright lead character
         ctx.fillStyle = isDayMode ? "rgba(224, 242, 254, 0.85)" : "rgba(216, 255, 226, 0.85)";
         ctx.fillText(ch, x, y);
 
-        // Soft glowing trail character above
         const prevCh = st.text[(st.charIdx - 1 + st.text.length) % st.text.length];
         ctx.fillStyle = isDayMode ? "rgba(56, 189, 248, 0.52)" : "rgba(0, 255, 65, 0.52)";
         ctx.fillText(prevCh, x, y - 13);
@@ -686,7 +684,6 @@
     function refreshTelemetryFeed(items, lockedItem) {
       const feed = [];
       if (lockedItem) {
-        // Repeat locked target details heavily in the matrix stream
         const lockedStr = `★ LOCKED:${lockedItem.shortLabel} [${lockedItem.distOnly}] ${lockedItem.look} ${lockedItem.speedAlt}`;
         feed.push(lockedStr, lockedStr, lockedStr);
       }
@@ -728,15 +725,12 @@
       }
       masterGain.connect(compressor);
 
-      // Gentle warm lowpass filter (580Hz) for soothing ear comfort
       const warmFilter = audioCtx.createBiquadFilter();
       warmFilter.type = "lowpass";
       warmFilter.frequency.setValueAtTime(580, audioCtx.currentTime);
       warmFilter.Q.setValueAtTime(0.6, audioCtx.currentTime);
       warmFilter.connect(masterGain);
 
-      // 1. Pure Sine Solfeggio Healing Layer:
-      // 136.1 Hz (OM Earth Year frequency) + 216 Hz (Sub-432) + 432 Hz + 528 Hz (DNA/Miracle tone)
       const healingTones = [
         { freq: 136.10, vol: 0.36 },
         { freq: 216.00, vol: 0.24 },
@@ -750,10 +744,9 @@
         const breathLfo = audioCtx.createOscillator();
         const breathDepth = audioCtx.createGain();
 
-        osc.type = "sine"; // Pure sine waves = zero harsh harmonics, gentle on ears
+        osc.type = "sine";
         osc.frequency.setValueAtTime(tone.freq, audioCtx.currentTime);
 
-        // Slow meditative breathing modulation (different phase per harmonic)
         breathLfo.frequency.setValueAtTime(0.06 + idx * 0.015, audioCtx.currentTime);
         breathDepth.gain.setValueAtTime(tone.vol * 0.35, audioCtx.currentTime);
         breathLfo.connect(breathDepth);
@@ -767,7 +760,6 @@
         breathLfo.start();
       });
 
-      // 2. Stereo 7.83 Hz Schumann Resonance Binaural Theta/Alpha Beat
       if (audioCtx.createStereoPanner) {
         const leftOsc = audioCtx.createOscillator();
         const rightOsc = audioCtx.createOscillator();
@@ -778,7 +770,7 @@
         leftOsc.type = "sine";
         rightOsc.type = "sine";
         leftOsc.frequency.setValueAtTime(216.00, audioCtx.currentTime);
-        rightOsc.frequency.setValueAtTime(223.83, audioCtx.currentTime); // 7.83 Hz difference
+        rightOsc.frequency.setValueAtTime(223.83, audioCtx.currentTime);
 
         leftPan.pan.setValueAtTime(-0.85, audioCtx.currentTime);
         rightPan.pan.setValueAtTime(0.85, audioCtx.currentTime);
@@ -795,7 +787,6 @@
       }
     }
 
-    // Activity Sound 1: Soft Tibetan Singing Bowl Swell (Radar Scan)
     function playSingingBowlScan() {
       if (!soundEnabled) return;
       startHealingMeditationAudio();
@@ -816,7 +807,6 @@
       });
     }
 
-    // Activity Sound 2: Crystal Harmonic Lock-On (Target Lock / Unlock)
     function playCrystalLockSfx(isLocking) {
       if (!soundEnabled) return;
       startHealingMeditationAudio();
@@ -838,7 +828,6 @@
       });
     }
 
-    // Activity Sound 3: 432Hz Celestial Harp Resonance (Compass Aligned with Sky Object)
     function playCelestialAlignSfx() {
       if (!soundEnabled) return;
       startHealingMeditationAudio();
@@ -859,7 +848,6 @@
       });
     }
 
-    // Activity Sound 4: Warm Solfeggio Shift (Day/Night Toggle)
     function playModeShiftSfx() {
       if (!soundEnabled) return;
       startHealingMeditationAudio();
@@ -999,6 +987,7 @@
     const lockEta = document.getElementById("lockEta");
     const routeCache = {};
     let allDetectedItems = [];
+    window.allDetectedItems = allDetectedItems;
     let lockedTargetId = null;
 
     function selectTargetLock(id) {
@@ -1052,7 +1041,6 @@
       };
     }
 
-    // Ray-circle intersection from point (px, py) along angleDeg to radar outer edge (R = 49)
     function rayToRadarEdge(px, py, angleDeg) {
       const R = 49;
       const rad = (angleDeg - 90) * (Math.PI / 180);
@@ -1127,7 +1115,6 @@
 
         const distPct = Math.min(45, (dist / 140) * 45);
         const pos = polarToSvg(brng, distPct);
-        // Full chord touching both edges of the radar circle
         const edgeEntry = rayToRadarEdge(pos.x, pos.y, (track + 180) % 360);
         const edgeExit = rayToRadarEdge(pos.x, pos.y, track);
 
@@ -1196,11 +1183,6 @@
           const lookFuture = satellite.ecfToLookAngles(observerGd, satellite.eciToEcf(pFuture.position, gmstFuture));
           const azFuture = Math.round(satellite.radiansToDegrees(lookFuture.azimuth));
 
-          // Orbital chord touching both edges of the radar horizon
-          const orbitBearing = Math.round((Math.atan2(
-            Math.sin((azFuture - azPast) * Math.PI / 180),
-            Math.cos((azFuture - azPast) * Math.PI / 180)
-          ) * 180 / Math.PI + azPast + 360) % 360);
           const edgeEntry = rayToRadarEdge(pos.x, pos.y, (azPast + 180) % 360);
           const edgeExit = rayToRadarEdge(pos.x, pos.y, azFuture);
           const rangeKm = Math.round(lookNow.rangeSat);
@@ -1239,7 +1221,6 @@
       const lockedItem = allDetectedItems.find(i => i.id === lockedTargetId);
       refreshTelemetryFeed(allDetectedItems, lockedItem);
 
-      // 1. Update Locked Target HUD, Spotlight Lock Beam & Edge-to-Edge Trajectory (Locked Target Only)
       if (lockedItem) {
         lockHud.classList.add("active");
         lockTitle.textContent = `🎯 LOCKED: ${lockedItem.name}`;
@@ -1251,11 +1232,9 @@
         lockBeamEl.style.transform = `translate(-50%, -100%) rotate(${lockedItem.az}deg)`;
 
         routeVectorsSvg.innerHTML = `
-          <!-- Entry Edge to Target (Solid) -->
           <line x1="${lockedItem.edgeEntry.x.toFixed(1)}" y1="${lockedItem.edgeEntry.y.toFixed(1)}"
                 x2="${lockedItem.pos.x.toFixed(1)}" y2="${lockedItem.pos.y.toFixed(1)}"
                 stroke="#ff3b30" stroke-width="1.2" stroke-opacity="0.9" />
-          <!-- Target to Exit Edge (Dashed) -->
           <line x1="${lockedItem.pos.x.toFixed(1)}" y1="${lockedItem.pos.y.toFixed(1)}"
                 x2="${lockedItem.edgeExit.x.toFixed(1)}" y2="${lockedItem.edgeExit.y.toFixed(1)}"
                 stroke="#ffb000" stroke-width="1.2" stroke-dasharray="2.2,1.6" stroke-opacity="0.95" />
@@ -1268,7 +1247,6 @@
         routeVectorsSvg.innerHTML = "";
       }
 
-      // 2. Render Exact Object Silhouettes on Radar Scope
       radarTargetsEl.innerHTML = allDetectedItems.map(item => {
         const isSel = item.id === lockedTargetId;
         return `
@@ -1282,7 +1260,6 @@
         `;
       }).join("");
 
-      // 3. Render Detailed Telemetry Cards
       resultsEl.innerHTML = allDetectedItems.length ? allDetectedItems.map(item => {
         const isSel = item.id === lockedTargetId;
         return `
@@ -1327,6 +1304,7 @@
 
       updateRadarHeading(currentHeading);
     }
+    window.renderAllUI = renderAllUI;
 
     function runScan() {
       startHealingMeditationAudio();
@@ -1337,6 +1315,7 @@
         const { latitude: lat, longitude: lon } = pos.coords;
         const [planes, sats] = await Promise.all([fetchPlanes(lat, lon), fetchSatellites(lat, lon)]);
         allDetectedItems = [...planes, ...sats];
+        window.allDetectedItems = allDetectedItems;
 
         statusEl.textContent = `ACTIVE SECTOR: ${planes.length} AIRCRAFT // ${sats.length} SATELLITES`;
         renderAllUI();
