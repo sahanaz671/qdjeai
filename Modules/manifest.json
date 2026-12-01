@@ -1,6 +1,7 @@
 {
   "modules": [
     "./Modules/test-ping.js",
-    "./Modules/target-intel.js"
+    "./Modules/target-intel.js",
+    "./Modules/scifi-popup.js"
   ]
 }
