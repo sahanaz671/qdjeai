@@ -1,3 +1,5 @@
 {
-  "modules": []
+  "modules": [
+    "./Modules/test-ping.js"
+  ]
 }
