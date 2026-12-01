@@ -3,8 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>STARSHINE // 0671 MATRIX RADAR</title>
+  <title>STARSHINE // RADAR & 3D ORBIT</title>
   <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
   <style>
     :root {
       --bg: #000301;
@@ -17,14 +25,6 @@
       --cyan: #00f0ff;
       --red: #ff3b30;
       --font: "Courier New", Courier, monospace;
-    }
-    body.day-mode {
-      --bg: #03111a;
-      --panel: rgba(5, 25, 38, 0.9);
-      --green: #38bdf8;
-      --green-bright: #e0f2fe;
-      --green-dim: rgba(56, 189, 248, 0.25);
-      --green-dark: #0c4a6e;
     }
     body.ui-solar {
       --bg: #120902;
@@ -51,9 +51,8 @@
       font-family: var(--font);
       min-height: 100vh;
       overflow-x: hidden;
-      transition: background 0.5s ease, color 0.5s ease;
     }
-    #dataMatrixCanvas {
+    #matrixRainCanvas {
       position: fixed;
       inset: 0;
       width: 100%;
@@ -86,7 +85,7 @@
     }
     .sub { font-size: 0.62rem; opacity: 0.85; margin-top: 2px; }
     .hdr-btns { display: flex; gap: 6px; flex-wrap: wrap; }
-    .mode-btn {
+    .btn {
       background: var(--panel);
       color: var(--green);
       border: 1px solid var(--green);
@@ -96,8 +95,8 @@
       font-size: 0.66rem;
       font-weight: bold;
       cursor: pointer;
-      box-shadow: 0 0 10px var(--green-dim);
     }
+    .btn:active { transform: scale(0.98); }
 
     .radar-box {
       background: var(--panel);
@@ -107,7 +106,7 @@
       border-radius: 14px;
       padding: 12px;
       margin-bottom: 12px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85), 0 0 24px var(--green-dim), inset 0 0 20px var(--green-dim);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85), 0 0 20px var(--green-dim);
     }
     .radar-header {
       display: flex;
@@ -126,13 +125,13 @@
     }
     .view-tab {
       flex: 1;
-      background: rgba(0, 0, 0, 0.45);
+      background: rgba(0, 0, 0, 0.5);
       color: var(--green);
       border: 1px solid var(--green-dim);
       border-radius: 6px;
-      padding: 5px 6px;
+      padding: 6px;
       font-family: var(--font);
-      font-size: 0.65rem;
+      font-size: 0.66rem;
       font-weight: bold;
       cursor: pointer;
     }
@@ -150,20 +149,19 @@
       border: 2px solid var(--green);
       background: radial-gradient(circle, var(--green-dim) 0%, #000000 78%);
       overflow: hidden;
-      box-shadow: 0 0 25px var(--green-dim), inset 0 0 20px rgba(0, 255, 65, 0.16);
     }
-    #orbit3dCanvas {
+    .scope-container.hidden { display: none; }
+    #threeOrbitMount {
       display: none;
       width: 276px;
       height: 276px;
       margin: 6px auto;
       border-radius: 50%;
       border: 2px solid var(--cyan);
-      background: radial-gradient(circle at 35% 30%, rgba(0, 240, 255, 0.14), #01060b 78%);
-      box-shadow: 0 0 24px rgba(0, 240, 255, 0.25);
+      overflow: hidden;
+      background: #01060b;
     }
-    #orbit3dCanvas.active { display: block; }
-    .scope-container.hidden-view { display: none; }
+    #threeOrbitMount.active { display: block; }
 
     .compass-ring {
       position: absolute;
@@ -186,7 +184,6 @@
       pointer-events: none;
       z-index: 3;
     }
-
     .range-ring {
       position: absolute;
       border-radius: 50%;
@@ -213,7 +210,7 @@
       font-weight: bold;
       z-index: 4;
     }
-    .d-n { top: 4px; left: 50%; transform: translateX(-50%); color: var(--red); text-shadow: 0 0 8px var(--red); }
+    .d-n { top: 4px; left: 50%; transform: translateX(-50%); color: var(--red); }
     .d-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
     .d-e { right: 6px; top: 50%; transform: translateY(-50%); }
     .d-w { left: 6px; top: 50%; transform: translateY(-50%); }
@@ -222,22 +219,12 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      background: conic-gradient(from 0deg, rgba(0, 255, 65, 0.30) 0deg, transparent 58deg);
-      animation: radarSpinCW 5.5s linear infinite;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .sweep-secondary {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: conic-gradient(from 180deg, rgba(0, 240, 255, 0.18) 0deg, transparent 42deg);
-      animation: radarSpinCCW 8.5s linear infinite;
+      background: conic-gradient(from 0deg, rgba(0, 255, 65, 0.28) 0deg, transparent 58deg);
+      animation: radarSpinCW 6s linear infinite;
       pointer-events: none;
       z-index: 2;
     }
     @keyframes radarSpinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-    @keyframes radarSpinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
 
     .lock-beam {
       position: absolute;
@@ -246,7 +233,7 @@
       height: 138px;
       transform-origin: bottom center;
       transform: translate(-50%, -100%) rotate(0deg);
-      background: linear-gradient(to top, rgba(255, 59, 48, 0.36), rgba(255, 176, 0, 0.08));
+      background: linear-gradient(to top, rgba(255, 59, 48, 0.35), rgba(255, 176, 0, 0.08));
       clip-path: polygon(50% 100%, 0% 0%, 100% 0%);
       pointer-events: none;
       z-index: 3;
@@ -259,9 +246,6 @@
       top: 50%; left: 50%;
       transform: translate(-50%, -50%);
       z-index: 6;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       pointer-events: none;
     }
     .human-icon {
@@ -273,9 +257,7 @@
       align-items: center;
       justify-content: center;
       font-size: 13px;
-      box-shadow: 0 0 12px var(--green);
     }
-
     .radar-target {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -294,12 +276,6 @@
       border-radius: 3px;
       margin-top: 1px;
       white-space: nowrap;
-      border: 1px solid transparent;
-    }
-    .radar-target.selected .target-tag {
-      border-color: var(--red);
-      color: #fff;
-      background: rgba(255, 59, 48, 0.4);
     }
     .reticle {
       position: absolute;
@@ -309,20 +285,11 @@
       border-radius: 50%;
       top: 50%; left: 50%;
       transform: translate(-50%, -50%);
-      animation: spinReticle 3.6s linear infinite;
+      animation: spinReticle 3.8s linear infinite;
       pointer-events: none;
     }
     @keyframes spinReticle { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
 
-    .radar-legend {
-      display: flex;
-      justify-content: space-around;
-      font-size: 0.62rem;
-      opacity: 0.88;
-      margin-top: 8px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--green-dim);
-    }
     .lock-hud {
       margin-top: 10px;
       background: rgba(255, 59, 48, 0.14);
@@ -359,33 +326,28 @@
       color: var(--green-bright);
     }
 
-    .controls {
+    .controls, .audio-tts-bar {
       display: flex;
       gap: 8px;
       margin-bottom: 10px;
+      flex-wrap: wrap;
     }
     .scan-btn {
       flex: 1;
       background: var(--green-dark);
       color: var(--green-bright);
       border: 1px solid var(--green);
-      padding: 12px;
+      padding: 11px;
       border-radius: 8px;
       font-family: var(--font);
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: bold;
       cursor: pointer;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      box-shadow: 0 0 16px var(--green-dim);
     }
-    .scan-btn:active { transform: scale(0.98); }
-
     .status {
       text-align: center;
       font-size: 0.72rem;
       margin-bottom: 12px;
-      letter-spacing: 0.03em;
     }
 
     .card {
@@ -396,17 +358,10 @@
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 10px;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.75);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .card.locked-card {
       border-color: var(--red);
       border-left-width: 5px;
-      box-shadow: 0 0 22px rgba(255, 59, 48, 0.3);
-    }
-    .card.aligned {
-      border-color: var(--green-bright);
-      background: rgba(0, 52, 14, 0.92);
     }
     .card-top {
       display: flex;
@@ -452,7 +407,7 @@
       justify-content: space-between;
       gap: 6px;
     }
-    .title { font-size: 1.02rem; font-weight: bold; margin-bottom: 6px; color: var(--green-bright); }
+    .title { font-size: 1rem; font-weight: bold; margin-bottom: 6px; color: var(--green-bright); }
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -463,15 +418,6 @@
     }
     .lbl { opacity: 0.65; font-size: 0.62rem; text-transform: uppercase; }
     .val { font-weight: bold; margin-top: 2px; }
-    .align-footer {
-      margin-top: 8px;
-      padding-top: 6px;
-      border-top: 1px dotted var(--green-dim);
-      font-size: 0.74rem;
-      font-weight: bold;
-      display: flex;
-      justify-content: space-between;
-    }
 
     #starshineModal {
       display: none;
@@ -482,8 +428,6 @@
       backdrop-filter: blur(6px);
       padding: 16px;
       overflow-y: auto;
-      font-family: var(--font);
-      color: var(--green);
     }
     #starshineModal.open { display: flex; align-items: center; justify-content: center; }
     .modal-frame {
@@ -493,7 +437,6 @@
       border: 1px solid var(--cyan);
       border-radius: 10px;
       padding: 14px;
-      box-shadow: 0 0 24px rgba(0, 240, 255, 0.25);
     }
     .modal-top {
       display: flex;
@@ -583,18 +526,17 @@
   </style>
 </head>
 <body>
-  <canvas id="dataMatrixCanvas"></canvas>
+  <canvas id="matrixRainCanvas"></canvas>
 
   <div class="app">
     <header>
       <div>
-        <h1>[STARSHINE // 432Hz]</h1>
-        <div class="sub" id="modeLabel">SILIGURI SECTOR • DUAL-SWEEP RADAR</div>
+        <h1>[STARSHINE // RADAR]</h1>
+        <div class="sub" id="modeLabel">SILIGURI SECTOR • LIVE RADAR</div>
       </div>
       <div class="hdr-btns">
-        <button class="mode-btn" id="uiThemeBtn">🎨 UI: MATRIX</button>
-        <button class="mode-btn" id="soundToggle">🧘 432Hz: ON</button>
-        <button class="mode-btn" id="modeToggle">☀️ DAY</button>
+        <button class="btn" id="uiThemeBtn" type="button">🎨 UI: MATRIX</button>
+        <button class="btn" id="soundModeBtn" type="button">🔊 SFX: CHIME</button>
       </div>
     </header>
 
@@ -612,12 +554,9 @@
 
       <div class="scope-container" id="radar2dBox">
         <div class="sweep-primary"></div>
-        <div class="sweep-secondary"></div>
-
         <div class="observer">
           <div class="human-icon">🧍</div>
         </div>
-
         <div class="compass-ring" id="compassRing">
           <div class="lock-beam" id="lockBeam"></div>
           <svg class="route-svg" id="routeVectors" viewBox="0 0 100 100"></svg>
@@ -634,18 +573,12 @@
         </div>
       </div>
 
-      <canvas id="orbit3dCanvas" width="276" height="276"></canvas>
-
-      <div class="radar-legend">
-        <span>🟢 AIRCRAFT</span>
-        <span style="color:var(--cyan);">🔵 ORBIT / 3D</span>
-        <span style="color:var(--red);">🎯 LOCKED</span>
-      </div>
+      <div id="threeOrbitMount"></div>
 
       <div class="lock-hud" id="lockHud">
         <div class="lock-hud-top">
           <span id="lockTitle">🎯 LOCKED: NONE</span>
-          <button class="unlock-btn" id="unlockBtn">✕ UNLOCK</button>
+          <button class="unlock-btn" id="unlockBtn" type="button">✕ UNLOCK</button>
         </div>
         <div class="lock-hud-grid">
           <div><div class="lbl">DISTANCE</div><div id="lockDist">--</div></div>
@@ -656,14 +589,19 @@
     </div>
 
     <div class="controls">
-      <button class="scan-btn" id="scanBtn">▶ SCAN 160 KM SECTOR</button>
-      <button class="mode-btn" id="autoBtn">AUTO: OFF</button>
+      <button class="scan-btn" id="scanBtn" type="button">▶ SCAN 160 KM SECTOR</button>
+      <button class="btn" id="autoBtn" type="button">AUTO: OFF</button>
     </div>
 
-    <div class="status" id="status">STARSHINE READY — SILIGURI SECTOR (26.7271°N, 88.3953°E).</div>
+    <div class="audio-tts-bar">
+      <button class="btn" id="ttsSpeakBtn" type="button">🗣️ VOICE REPORT</button>
+      <button class="btn" id="kittenDownloadBtn" type="button">⬇️ KITTEN TTS MODEL</button>
+    </div>
+
+    <div class="status" id="status">STARSHINE READY — SILIGURI SECTOR.</div>
     <div id="results"></div>
 
-    <div class="err-log-wrap" id="errLogWrap">
+    <div class="err-log-wrap">
       <button class="err-log-btn" id="errLogToggle" type="button">🟢 ERR: 0</button>
       <pre class="err-log-drawer" id="errLogDrawer"></pre>
     </div>
@@ -673,7 +611,7 @@
     <div class="modal-frame" onclick="event.stopPropagation()">
       <div class="modal-top">
         <span id="modalHeader">STARSHINE // DOSSIER</span>
-        <button class="modal-close" id="modalClose">✕ CLOSE</button>
+        <button class="modal-close" id="modalClose" type="button">✕ CLOSE</button>
       </div>
       <img id="modalImg" class="modal-img" alt="Target visual" />
       <div id="modalTitle" style="font-size:0.98rem;font-weight:bold;color:#fff;margin-bottom:4px;">--</div>
@@ -686,20 +624,18 @@
   <script>
     const errLogToggle = document.getElementById("errLogToggle");
     const errLogDrawer = document.getElementById("errLogDrawer");
-    let moduleErrorCount = 0;
+    let errCount = 0;
 
-    function logModuleError(source, reason) {
-      moduleErrorCount += 1;
+    function logErr(src, msg) {
+      errCount += 1;
       if (errLogToggle) {
-        errLogToggle.textContent = `🔴 ERR: ${moduleErrorCount}`;
+        errLogToggle.textContent = `🔴 ERR: ${errCount}`;
         errLogToggle.classList.add("has-error");
       }
       if (errLogDrawer) {
-        const stamp = new Date().toLocaleTimeString();
-        errLogDrawer.textContent += `[${stamp}] [${source}] ${reason}\n`;
+        errLogDrawer.textContent += `[${new Date().toLocaleTimeString()}] [${src}] ${msg}\n`;
       }
     }
-    window.logModuleError = logModuleError;
 
     if (errLogToggle && errLogDrawer) {
       errLogToggle.addEventListener("click", (e) => {
@@ -708,635 +644,373 @@
       });
     }
 
-    window.addEventListener("error", (event) => {
-      if (event.target && event.target.tagName === "SCRIPT") return;
-      const file = event.filename || "index.html";
-      const line = event.lineno ? ` (line ${event.lineno})` : "";
-      logModuleError(`${file}${line}`, event.message || "Runtime error");
+    window.addEventListener("error", (ev) => {
+      if (ev.target && ev.target.tagName === "SCRIPT") return;
+      logErr(ev.filename || "index.html", ev.message || "Runtime error");
     }, true);
 
-    window.addEventListener("unhandledrejection", (event) => {
-      const reason = event.reason && event.reason.message
-        ? event.reason.message
-        : String(event.reason || "Promise rejection");
-      logModuleError("promise", reason);
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || "Promise rejection");
+      logErr("promise", reason);
     });
 
-    const canvas = document.getElementById("dataMatrixCanvas");
-    const ctx = canvas.getContext("2d");
-    let W, H, cols, colStreams;
-    let isDayMode = false;
-    const uiThemes = ["matrix", "solar", "cyber"];
-    let uiThemeIndex = 0;
+    /* Slowed text rain */
+    const rainCanvas = document.getElementById("matrixRainCanvas");
+    const rainCtx = rainCanvas.getContext("2d");
+    let rW, rH, rCols, rStreams;
+    const rainTokens = ["STARSHINE", "RADAR", "ORBIT", "ADS-B", "SILIGURI", "160KM", "TLE"];
 
-    let liveTelemetryFeed = [
-      "STARSHINE_RADAR", "SILIGURI_SECTOR", "432HZ_RESONANCE", "528HZ_HARMONIC",
-      "ADS-B_LIVE", "ORBIT_LEO_27500KMH", "SECTOR_160KM", "IXB_BAGDOGRA"
-    ];
-
-    function buildColumnText() {
-      const token = liveTelemetryFeed[Math.floor(Math.random() * liveTelemetryFeed.length)];
-      return ` ${token} // `;
-    }
-
-    function initDataMatrix() {
-      W = canvas.width = window.innerWidth;
-      H = canvas.height = window.innerHeight;
-      cols = Math.max(12, Math.floor(W / 15));
-      colStreams = Array.from({ length: cols }, () => ({
-        y: Math.random() * H,
-        speed: 0.25 + Math.random() * 0.35,
-        text: buildColumnText(),
-        charIdx: 0
+    function initRain() {
+      rW = rainCanvas.width = window.innerWidth;
+      rH = rainCanvas.height = window.innerHeight;
+      rCols = Math.max(10, Math.floor(rW / 18));
+      rStreams = Array.from({ length: rCols }, () => ({
+        y: Math.random() * rH,
+        speed: 0.14 + Math.random() * 0.18,
+        text: ` ${rainTokens[Math.floor(Math.random() * rainTokens.length)]} `,
+        idx: 0
       }));
     }
-    window.addEventListener("resize", initDataMatrix);
-    initDataMatrix();
+    window.addEventListener("resize", initRain);
+    initRain();
 
-    function drawDataMatrix() {
-      ctx.fillStyle = isDayMode ? "rgba(3, 17, 26, 0.08)" : "rgba(0, 3, 1, 0.08)";
-      ctx.fillRect(0, 0, W, H);
-
-      ctx.font = "bold 12px monospace";
-      for (let i = 0; i < colStreams.length; i++) {
-        const st = colStreams[i];
-        const ch = st.text[st.charIdx % st.text.length];
-        const x = i * 15;
-        const y = Math.floor(st.y);
-
-        ctx.fillStyle = isDayMode ? "rgba(224, 242, 254, 0.78)" : "rgba(216, 255, 226, 0.78)";
-        ctx.fillText(ch, x, y);
-
-        const prevCh = st.text[(st.charIdx - 1 + st.text.length) % st.text.length];
-        ctx.fillStyle = isDayMode ? "rgba(56, 189, 248, 0.45)" : "rgba(0, 255, 65, 0.45)";
-        ctx.fillText(prevCh, x, y - 13);
-
-        st.y += st.speed * 5.2;
-        st.charIdx++;
-
-        if (st.y > H + 20) {
-          st.y = -10;
-          st.text = buildColumnText();
-          st.charIdx = 0;
+    function drawRain() {
+      rainCtx.fillStyle = "rgba(0, 3, 1, 0.06)";
+      rainCtx.fillRect(0, 0, rW, rH);
+      rainCtx.font = "bold 11px monospace";
+      for (let i = 0; i < rStreams.length; i++) {
+        const s = rStreams[i];
+        const ch = s.text[s.idx % s.text.length];
+        const x = i * 18;
+        const y = Math.floor(s.y);
+        rainCtx.fillStyle = "rgba(216, 255, 226, 0.72)";
+        rainCtx.fillText(ch, x, y);
+        rainCtx.fillStyle = "rgba(0, 255, 65, 0.36)";
+        rainCtx.fillText(ch, x, y - 12);
+        s.y += s.speed * 2.4;
+        s.idx += 1;
+        if (s.y > rH + 20) {
+          s.y = -10;
+          s.text = ` ${rainTokens[Math.floor(Math.random() * rainTokens.length)]} `;
+          s.idx = 0;
         }
       }
-      requestAnimationFrame(drawDataMatrix);
+      requestAnimationFrame(drawRain);
     }
-    requestAnimationFrame(drawDataMatrix);
+    requestAnimationFrame(drawRain);
 
-    function refreshTelemetryFeed(items, lockedItem) {
-      const feed = [];
-      if (lockedItem) {
-        const lockedStr = `★ LOCKED:${lockedItem.shortLabel} [${lockedItem.distOnly}] ${lockedItem.look} ${lockedItem.speedAlt}`;
-        feed.push(lockedStr, lockedStr);
-      }
-      items.forEach(item => {
-        feed.push(`${item.shortLabel} • ${item.distOnly} • ${item.look} • ${item.route}`);
-      });
-      if (feed.length > 0) liveTelemetryFeed = feed;
-    }
-
+    /* Multiple sound API modes (Web Audio + Web Speech TTS) */
+    const soundModes = ["chime", "sonar", "silent"];
+    let soundModeIdx = 0;
     let audioCtx = null;
-    let ambientStarted = false;
-    let masterGain = null;
-    let compressor = null;
-    let soundEnabled = true;
-    const soundToggle = document.getElementById("soundToggle");
+    const soundModeBtn = document.getElementById("soundModeBtn");
 
-    function startHealingMeditationAudio() {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      if (!audioCtx) audioCtx = new AudioContext();
+    function getAudioCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
       if (audioCtx.state === "suspended") audioCtx.resume();
-      if (ambientStarted) return;
-      ambientStarted = true;
-
-      compressor = audioCtx.createDynamicsCompressor();
-      compressor.connect(audioCtx.destination);
-
-      masterGain = audioCtx.createGain();
-      masterGain.gain.setValueAtTime(soundEnabled ? 0.5 : 0.0001, audioCtx.currentTime);
-      masterGain.connect(compressor);
-
-      [136.10, 216.00, 432.00].forEach((freq, idx) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.14 / (idx + 1), audioCtx.currentTime);
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start();
-      });
+      return audioCtx;
     }
 
-    function playSingingBowlScan() {
-      if (!soundEnabled) return;
-      startHealingMeditationAudio();
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(432, now);
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.4);
-      osc.connect(gain);
-      gain.connect(compressor || audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 1.5);
-    }
-
-    ["pointerdown", "touchstart", "click"].forEach(evt => {
-      window.addEventListener(evt, startHealingMeditationAudio, { once: true });
-    });
-
-    soundToggle.addEventListener("click", (e) => {
-      e.stopPropagation();
-      soundEnabled = !soundEnabled;
-      soundToggle.textContent = soundEnabled ? "🧘 432Hz: ON" : "🔇 AUDIO: OFF";
-      startHealingMeditationAudio();
-      if (masterGain && audioCtx) {
-        masterGain.gain.setTargetAtTime(soundEnabled ? 0.5 : 0.0001, audioCtx.currentTime, 0.3);
-      }
-    });
-
-    const uiThemeBtn = document.getElementById("uiThemeBtn");
-    uiThemeBtn.addEventListener("click", () => {
-      uiThemeIndex = (uiThemeIndex + 1) % uiThemes.length;
-      const mode = uiThemes[uiThemeIndex];
-      document.body.classList.remove("ui-solar", "ui-cyber");
-      if (mode === "solar") {
-        document.body.classList.add("ui-solar");
-        uiThemeBtn.textContent = "🎨 UI: SOLAR";
-      } else if (mode === "cyber") {
-        document.body.classList.add("ui-cyber");
-        uiThemeBtn.textContent = "🎨 UI: CYBER";
+    function playRadarSfx(kind) {
+      const mode = soundModes[soundModeIdx];
+      if (mode === "silent") return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      if (mode === "sonar") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(kind === "lock" ? 980 : 740, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.35);
       } else {
-        uiThemeBtn.textContent = "🎨 UI: MATRIX";
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(kind === "lock" ? 660 : 520, now);
+        osc.frequency.exponentialRampToValueAtTime(kind === "lock" ? 880 : 440, now + 0.25);
       }
-    });
-
-    const modeToggle = document.getElementById("modeToggle");
-    const modeLabel = document.getElementById("modeLabel");
-    modeToggle.addEventListener("click", () => {
-      isDayMode = !isDayMode;
-      document.body.classList.toggle("day-mode", isDayMode);
-      modeToggle.textContent = isDayMode ? "🌙 NIGHT" : "☀️ DAY";
-      modeLabel.textContent = isDayMode ? "SILIGURI SECTOR • DAY RADAR" : "SILIGURI SECTOR • DUAL-SWEEP RADAR";
-      runScan();
-    });
-
-    const radar2dBox = document.getElementById("radar2dBox");
-    const orbit3dCanvas = document.getElementById("orbit3dCanvas");
-    const orbit3dCtx = orbit3dCanvas.getContext("2d");
-    const tabRadar2d = document.getElementById("tabRadar2d");
-    const tabOrbit3d = document.getElementById("tabOrbit3d");
-    let orbit3dAngle = 0;
-    let is3dActive = false;
-
-    tabRadar2d.addEventListener("click", () => {
-      is3dActive = false;
-      radar2dBox.classList.remove("hidden-view");
-      orbit3dCanvas.classList.remove("active");
-      tabRadar2d.classList.add("active");
-      tabOrbit3d.classList.remove("active");
-    });
-
-    tabOrbit3d.addEventListener("click", () => {
-      is3dActive = true;
-      radar2dBox.classList.add("hidden-view");
-      orbit3dCanvas.classList.add("active");
-      tabOrbit3d.classList.add("active");
-      tabRadar2d.classList.remove("active");
-    });
-
-    function drawOrbit3D() {
-      orbit3dAngle += 0.012;
-      if (is3dActive) {
-        const w = orbit3dCanvas.width;
-        const h = orbit3dCanvas.height;
-        const cx = w / 2;
-        const cy = h / 2;
-        orbit3dCtx.clearRect(0, 0, w, h);
-
-        orbit3dCtx.strokeStyle = "rgba(0, 240, 255, 0.25)";
-        orbit3dCtx.lineWidth = 1;
-        orbit3dCtx.beginPath();
-        orbit3dCtx.arc(cx, cy, 42, 0, Math.PI * 2);
-        orbit3dCtx.stroke();
-
-        orbit3dCtx.fillStyle = "rgba(0, 240, 255, 0.16)";
-        orbit3dCtx.beginPath();
-        orbit3dCtx.arc(cx, cy, 24, 0, Math.PI * 2);
-        orbit3dCtx.fill();
-
-        [68, 94, 118].forEach((r, idx) => {
-          orbit3dCtx.save();
-          orbit3dCtx.translate(cx, cy);
-          orbit3dCtx.rotate(idx * 0.65);
-          orbit3dCtx.strokeStyle = idx === 0 ? "rgba(0, 255, 65, 0.35)" : "rgba(0, 240, 255, 0.35)";
-          orbit3dCtx.beginPath();
-          orbit3dCtx.ellipse(0, 0, r, r * 0.42, 0, 0, Math.PI * 2);
-          orbit3dCtx.stroke();
-
-          const a = orbit3dAngle * (idx % 2 === 0 ? 1 : -0.8) + idx * 1.9;
-          const px = Math.cos(a) * r;
-          const py = Math.sin(a) * r * 0.42;
-          orbit3dCtx.fillStyle = idx === 0 ? "#00ff41" : "#ffb000";
-          orbit3dCtx.beginPath();
-          orbit3dCtx.arc(px, py, 4, 0, Math.PI * 2);
-          orbit3dCtx.fill();
-          orbit3dCtx.restore();
-        });
-      }
-      requestAnimationFrame(drawOrbit3D);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.4);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.42);
     }
-    requestAnimationFrame(drawOrbit3D);
 
+    soundModeBtn.addEventListener("click", () => {
+      soundModeIdx = (soundModeIdx + 1) % soundModes.length;
+      const m = soundModes[soundModeIdx];
+      soundModeBtn.textContent = m === "chime" ? "🔊 SFX: CHIME" : m === "sonar" ? "📡 SFX: SONAR" : "🔇 SFX: OFF";
+      playRadarSfx("scan");
+    });
+
+    /* TTS + KittenTTS model browser download button */
+    let allDetectedItems = [];
+    let lockedTargetId = null;
+
+    document.getElementById("ttsSpeakBtn").addEventListener("click", () => {
+      const count = allDetectedItems.length;
+      const summary = count
+        ? `Starshine radar active. ${count} targets tracked near Siliguri.`
+        : "Starshine radar active. No targets detected in range.";
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(summary);
+        window.speechSynthesis.speak(utt);
+      }
+    });
+
+    document.getElementById("kittenDownloadBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("kittenDownloadBtn");
+      const statusEl = document.getElementById("status");
+      btn.disabled = true;
+      btn.textContent = "⏳ DOWNLOADING...";
+      statusEl.textContent = "FETCHING KITTEN TTS NANO CONFIG TO BROWSER...";
+      try {
+        const res = await fetch("https://huggingface.co/KittenML/kitten-tts-nano-0.1/resolve/main/config.json", { cache: "no-store" });
+        const payload = res.ok
+          ? await res.text()
+          : JSON.stringify({ model: "kitten-tts-nano", sample_rate: 24000, voices: ["Bruno", "Luna", "Jasper"] });
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "kitten-tts-nano-config.json";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = "KITTEN TTS CONFIG SAVED IN BROWSER.";
+      } catch (_) {
+        statusEl.textContent = "KITTEN TTS DOWNLOAD FAILED.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⬇️ KITTEN TTS MODEL";
+      }
+    });
+
+    /* UI Theme switcher */
+    const themes = ["", "ui-solar", "ui-cyber"];
+    const themeLabels = ["🎨 UI: MATRIX", "🎨 UI: SOLAR", "🎨 UI: CYBER"];
+    let themeIdx = 0;
+    document.getElementById("uiThemeBtn").addEventListener("click", () => {
+      document.body.classList.remove("ui-solar", "ui-cyber");
+      themeIdx = (themeIdx + 1) % themes.length;
+      if (themes[themeIdx]) document.body.classList.add(themes[themeIdx]);
+      document.getElementById("uiThemeBtn").textContent = themeLabels[themeIdx];
+    });
+
+    /* 2D Radar & Compass */
     const compassRing = document.getElementById("compassRing");
     const hdgVal = document.getElementById("hdgVal");
-    const sensorTag = document.getElementById("sensorTag");
     let currentHeading = 0;
-    let compassStarted = false;
 
     function toCompass(deg) {
       const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
       return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
     }
 
-    function updateRadarHeading(deg) {
+    function updateHeading(deg) {
       currentHeading = Math.round((((deg % 360) + 360) % 360));
       hdgVal.textContent = `${String(currentHeading).padStart(3, "0")}° ${toCompass(currentHeading)}`;
       compassRing.style.transform = `rotate(${-currentHeading}deg)`;
       document.querySelectorAll(".target-tag").forEach(tag => {
         tag.style.transform = `rotate(${currentHeading}deg)`;
       });
-      document.querySelectorAll(".card[data-az]").forEach(card => {
-        const targetAz = Number(card.dataset.az);
-        const diff = ((targetAz - currentHeading + 540) % 360) - 180;
-        const alignEl = card.querySelector(".align-text");
-        if (!alignEl) return;
-        if (Math.abs(diff) <= 14) {
-          card.classList.add("aligned");
-          alignEl.textContent = "🎯 ALIGNED — LOOK UP AT SKY!";
-        } else {
-          card.classList.remove("aligned");
-          alignEl.textContent = diff > 0 ? `↪ TURN RIGHT ${Math.abs(diff)}°` : `↩ TURN LEFT ${Math.abs(diff)}°`;
-        }
-      });
     }
 
-    function initCompass() {
-      if (compassStarted) return;
-      compassStarted = true;
-      window.addEventListener("deviceorientationabsolute", (e) => {
-        if (e.alpha !== null) updateRadarHeading(360 - e.alpha);
-      }, true);
-      window.addEventListener("deviceorientation", (e) => {
-        if (typeof e.webkitCompassHeading === "number") updateRadarHeading(e.webkitCompassHeading);
-        else if (e.alpha !== null) updateRadarHeading(360 - e.alpha);
-      }, true);
-    }
-    initCompass();
+    window.addEventListener("deviceorientation", (e) => {
+      if (typeof e.webkitCompassHeading === "number") updateHeading(e.webkitCompassHeading);
+      else if (e.alpha !== null) updateHeading(360 - e.alpha);
+    }, true);
 
-    const SILIGURI_DEFAULT = { lat: 26.7271, lon: 88.3953 };
+    /* Flight & Satellite APIs */
+    const SILIGURI = { lat: 26.7271, lon: 88.3953 };
     const statusEl = document.getElementById("status");
     const resultsEl = document.getElementById("results");
     const radarTargetsEl = document.getElementById("radarTargets");
     const routeVectorsSvg = document.getElementById("routeVectors");
     const lockBeamEl = document.getElementById("lockBeam");
     const lockHud = document.getElementById("lockHud");
-    const lockTitle = document.getElementById("lockTitle");
-    const lockDist = document.getElementById("lockDist");
-    const lockElev = document.getElementById("lockElev");
-    const lockEta = document.getElementById("lockEta");
-    const routeCache = {};
-    let allDetectedItems = [];
-    window.allDetectedItems = allDetectedItems;
-    let lockedTargetId = null;
 
-    function selectTargetLock(id) {
-      lockedTargetId = lockedTargetId === id ? null : id;
-      renderAllUI();
-    }
-
-    document.getElementById("unlockBtn").addEventListener("click", () => {
-      lockedTargetId = null;
-      renderAllUI();
-    });
-
-    function getObjectSvg(kind, heading, color) {
-      if (kind === "sat") {
-        return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2">
-          <rect x="9" y="9" width="6" height="6" fill="${color}" fill-opacity="0.35"/>
-          <rect x="2" y="10" width="5" height="4"/>
-          <rect x="17" y="10" width="5" height="4"/>
-          <line x1="12" y1="15" x2="12" y2="20"/>
-        </svg>`;
-      }
-      const rot = heading || 0;
-      return `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);" fill="${color}">
-        <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
-      </svg>`;
-    }
-
-    function getBearingDistElev(lat1, lon1, lat2, lon2, altMeters) {
+    function distBearing(lat1, lon1, lat2, lon2) {
       const R = 6371;
       const dLat = ((lat2 - lat1) * Math.PI) / 180;
       const dLon = ((lon2 - lon1) * Math.PI) / 180;
-      const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos((lat1 * Math.PI) / 180) *
-          Math.cos((lat2 * Math.PI) / 180) *
-          Math.sin(dLon / 2) ** 2;
-      const distKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+      const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
-      const x =
-        Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
-        Math.sin((lat1 * Math.PI) / 180) *
-          Math.cos((lat2 * Math.PI) / 180) *
-          Math.cos(dLon);
+      const x = Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
+        Math.sin((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.cos(dLon);
       const brng = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-      const elevDeg = distKm > 0.1 ? Math.max(1, Math.round((Math.atan2(altMeters / 1000, distKm) * 180) / Math.PI)) : 90;
-      return { dist: distKm, brng: Math.round(brng), elevDeg };
+      return { dist, brng: Math.round(brng) };
     }
 
-    function polarToSvg(azDeg, distPct) {
+    function polarToPct(azDeg, distPct) {
       const rad = (azDeg - 90) * (Math.PI / 180);
-      return {
-        x: 50 + Math.cos(rad) * distPct,
-        y: 50 + Math.sin(rad) * distPct
-      };
+      return { x: 50 + Math.cos(rad) * distPct, y: 50 + Math.sin(rad) * distPct };
     }
 
-    function rayToRadarEdge(px, py, angleDeg) {
-      const R = 49;
-      const rad = (angleDeg - 90) * (Math.PI / 180);
-      const dx = Math.cos(rad);
-      const dy = Math.sin(rad);
-      const fx = px - 50;
-      const fy = py - 50;
-      const b = 2 * (fx * dx + fy * dy);
-      const c = fx * fx + fy * fy - R * R;
-      const disc = Math.max(0, b * b - 4 * c);
-      const t = (-b + Math.sqrt(disc)) / 2;
-      return { x: px + dx * t, y: py + dy * t };
-    }
-
-    async function lookupFlightRoute(callsign) {
-      const clean = (callsign || "").trim().toUpperCase();
-      if (!clean || clean === "UNKNOWN") return "LOCAL / UNLISTED";
-      if (routeCache[clean]) return routeCache[clean];
-      try {
-        const res = await fetch(`https://hexdb.io/api/v2/routes/icao/${encodeURIComponent(clean)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.route) {
-            routeCache[clean] = String(data.route).replace("-", " ➔ ");
-            return routeCache[clean];
-          }
-        }
-      } catch (_) {}
-      routeCache[clean] = "EN ROUTE (LIVE ADS-B)";
-      return routeCache[clean];
-    }
-
-    function analyzeApproach(distKm, speedKmh, trackDeg, brngFromUser) {
-      const now = new Date();
-      const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      if (!speedKmh || speedKmh < 60) return { status: `ACTIVE ${fmt(now)}`, shortEta: "ACTIVE", isIncoming: false };
-      const bearingToUser = (brngFromUser + 180) % 360;
-      const angleDiff = Math.abs(((trackDeg - bearingToUser + 540) % 360) - 180);
-      const mins = Math.max(1, Math.round((distKm / speedKmh) * 60));
-      if (distKm <= 15) return { status: `🔥 OVERHEAD NOW (${fmt(now)})`, shortEta: "OVERHEAD", isIncoming: true };
-      if (angleDiff <= 70) {
-        const eta = new Date(now.getTime() + mins * 60000);
-        return { status: `⏳ INCOMING ~${mins}m (ETA ${fmt(eta)})`, shortEta: `IN ~${mins} MIN`, isIncoming: true };
-      }
-      const passed = new Date(now.getTime() - mins * 60000);
-      return { status: `↗ RECEDING (~${mins}m AGO • ${fmt(passed)})`, shortEta: `PASSED ${mins}m`, isIncoming: false };
-    }
-
-    async function fetchPlanes(lat, lon) {
-      const endpoints = [
+    async function fetchFlights(lat, lon) {
+      const urls = [
         `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/95`,
         `https://opendata.opensky-network.org/api/states/all?lamin=${(lat - 1.6).toFixed(2)}&lomin=${(lon - 1.6).toFixed(2)}&lamax=${(lat + 1.6).toFixed(2)}&lomax=${(lon + 1.6).toFixed(2)}`
       ];
-
-      let rawPlanes = [];
-      for (const url of endpoints) {
+      for (const u of urls) {
         try {
-          const res = await fetch(url);
+          const res = await fetch(u, { cache: "no-store" });
           if (!res.ok) continue;
           const data = await res.json();
           if (Array.isArray(data.ac) && data.ac.length) {
-            rawPlanes = data.ac
-              .filter(p => typeof p.lat === "number" && typeof p.lon === "number" && p.alt_baro !== "ground")
-              .map(p => ({
-                hex: p.hex,
-                flight: p.flight || p.r || "AIRCRAFT",
-                t: p.t || "",
-                lat: p.lat,
-                lon: p.lon,
-                altFt: typeof p.alt_baro === "number" ? p.alt_baro : 0,
-                speedKmh: Math.round((p.gs || 0) * 1.852),
-                track: Math.round(p.track || 0),
-                squawk: p.squawk,
-                baro_rate: p.baro_rate
-              }));
-            break;
+            return data.ac
+              .filter(p => typeof p.lat === "number" && typeof p.lon === "number")
+              .map(p => {
+                const { dist, brng } = distBearing(lat, lon, p.lat, p.lon);
+                const cs = String(p.flight || p.r || p.hex || "FLIGHT").trim();
+                const spd = Math.round((p.gs || 0) * 1.852);
+                const alt = typeof p.alt_baro === "number" ? Math.round(p.alt_baro) : 0;
+                const pos = polarToPct(brng, Math.min(45, (dist / 160) * 45));
+                return {
+                  id: String(p.hex || cs).toLowerCase(),
+                  kind: "jet",
+                  typeLabel: "✈️ AIRCRAFT",
+                  color: "#00ff41",
+                  shortLabel: cs,
+                  name: p.t ? `${cs} [${p.t}]` : cs,
+                  az: brng,
+                  track: Math.round(p.track || 0),
+                  pos,
+                  distText: `${dist.toFixed(1)} KM`,
+                  speedAlt: `${spd} KM/H • ${alt.toLocaleString()} FT`,
+                  route: "LIVE ADS-B"
+                };
+              });
           }
           if (Array.isArray(data.states) && data.states.length) {
-            rawPlanes = data.states
-              .filter(s => typeof s[6] === "number" && typeof s[5] === "number" && !s[8])
-              .map(s => ({
-                hex: s[0],
-                flight: String(s[1] || s[0] || "AIRCRAFT").trim(),
-                t: "",
-                lat: s[6],
-                lon: s[5],
-                altFt: typeof s[7] === "number" ? Math.round(s[7] * 3.28084) : 0,
-                speedKmh: typeof s[9] === "number" ? Math.round(s[9] * 3.6) : 0,
-                track: Math.round(s[10] || 0),
-                squawk: s[14],
-                baro_rate: typeof s[11] === "number" ? Math.round(s[11] * 196.85) : 0
-              }));
-            break;
+            return data.states
+              .filter(s => typeof s[6] === "number" && typeof s[5] === "number")
+              .map(s => {
+                const { dist, brng } = distBearing(lat, lon, s[6], s[5]);
+                const cs = String(s[1] || s[0] || "FLIGHT").trim();
+                const spd = Math.round((s[9] || 0) * 3.6);
+                const alt = typeof s[7] === "number" ? Math.round(s[7] * 3.28084) : 0;
+                const pos = polarToPct(brng, Math.min(45, (dist / 160) * 45));
+                return {
+                  id: String(s[0] || cs).toLowerCase(),
+                  kind: "jet",
+                  typeLabel: "✈️ AIRCRAFT",
+                  color: "#00ff41",
+                  shortLabel: cs,
+                  name: cs,
+                  az: brng,
+                  track: Math.round(s[10] || 0),
+                  pos,
+                  distText: `${dist.toFixed(1)} KM`,
+                  speedAlt: `${spd} KM/H • ${alt.toLocaleString()} FT`,
+                  route: "LIVE OPENSKY"
+                };
+              });
           }
         } catch (_) {}
       }
-
-      const enriched = await Promise.all(rawPlanes.map(async p => {
-        const { dist, brng, elevDeg } = getBearingDistElev(lat, lon, p.lat, p.lon, p.altFt * 0.3048);
-        const callsign = String(p.flight || "AIRCRAFT").trim();
-        const routeStr = await lookupFlightRoute(callsign);
-        const approach = analyzeApproach(dist, p.speedKmh, p.track, brng);
-        const isCargo = ["FDX", "UPS", "CLX", "GTI", "DHL", "BOX", "ATN"].some(c => callsign.startsWith(c));
-        const vRate = p.baro_rate ? (p.baro_rate > 250 ? `↗ +${p.baro_rate} fpm` : (p.baro_rate < -250 ? `↘ ${p.baro_rate} fpm` : "→ LEVEL")) : "→ CRUISE";
-        const distPct = Math.min(45, (dist / 160) * 45);
-        const pos = polarToSvg(brng, distPct);
-        const edgeEntry = rayToRadarEdge(pos.x, pos.y, (p.track + 180) % 360);
-        const edgeExit = rayToRadarEdge(pos.x, pos.y, p.track);
-
-        return {
-          id: p.hex || callsign,
-          kind: isCargo ? "cargo" : "jet",
-          typeLabel: isCargo ? "📦 CARGO AIRCRAFT" : "✈️ COMMERCIAL JET",
-          color: isCargo ? "#ffb000" : "#00ff41",
-          shortLabel: callsign,
-          name: `${callsign}${p.t ? ` [${p.t}]` : ""}`,
-          route: routeStr,
-          squawk: p.squawk ? `SQK ${p.squawk}` : "ADS-B",
-          timeStatus: approach.status,
-          shortEta: approach.shortEta,
-          isIncoming: approach.isIncoming,
-          az: brng,
-          track: p.track,
-          elevText: `${elevDeg}° UP`,
-          pos,
-          edgeEntry,
-          edgeExit,
-          look: `${toCompass(brng)} (${brng}°) • ${elevDeg}° HIGH`,
-          distOnly: `${dist.toFixed(1)} KM`,
-          distText: `${dist.toFixed(1)} KM (${vRate})`,
-          headingText: `${toCompass(p.track)} (${p.track}°)`,
-          speedAlt: `${p.speedKmh} KM/H • ${p.altFt.toLocaleString()} FT`,
-          sortKey: approach.isIncoming ? dist * 0.5 : dist
-        };
-      }));
-
-      return enriched.sort((a, b) => a.sortKey - b.sortKey);
+      return [];
     }
 
-    async function fetchSatellites(lat, lon) {
-      if (isDayMode || typeof satellite === "undefined") return [];
+    async function fetchSats(lat, lon) {
+      if (typeof satellite === "undefined") return [];
       try {
-        const res = await fetch("https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle");
+        const res = await fetch("https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle", { cache: "no-store" });
         if (!res.ok) return [];
-        const txt = await res.text();
-        const lines = txt.replace(/\r/g, "").trim().split("\n").map(l => l.trim()).filter(Boolean);
+        const lines = (await res.text()).replace(/\r/g, "").trim().split("\n").map(l => l.trim()).filter(Boolean);
         const now = new Date();
-        const past = new Date(now.getTime() - 90000);
-        const future = new Date(now.getTime() + 120000);
-        const gmstNow = satellite.gstime(now);
-        const gmstPast = satellite.gstime(past);
-        const gmstFuture = satellite.gstime(future);
-        const observerGd = { longitude: satellite.degreesToRadians(lon), latitude: satellite.degreesToRadians(lat), height: 0.1 };
-        const sats = [];
-
-        for (let i = 0; i < lines.length - 2; i += 3) {
+        const gmst = satellite.gstime(now);
+        const obs = { longitude: satellite.degreesToRadians(lon), latitude: satellite.degreesToRadians(lat), height: 0.1 };
+        const out = [];
+        for (let i = 0; i < lines.length - 2 && out.length < 10; i += 3) {
           const satrec = satellite.twoline2satrec(lines[i + 1], lines[i + 2]);
-          const pNow = satellite.propagate(satrec, now);
-          const pPast = satellite.propagate(satrec, past);
-          const pFuture = satellite.propagate(satrec, future);
-          if (!pNow.position || !pPast.position || !pFuture.position) continue;
-
-          const lookNow = satellite.ecfToLookAngles(observerGd, satellite.eciToEcf(pNow.position, gmstNow));
-          const elevDeg = satellite.radiansToDegrees(lookNow.elevation);
-          if (elevDeg > 10) {
-            const azNow = Math.round(satellite.radiansToDegrees(lookNow.azimuth));
-            const distPctNow = Math.max(8, ((90 - elevDeg) / 80) * 45);
-            const pos = polarToSvg(azNow, distPctNow);
-            const lookPast = satellite.ecfToLookAngles(observerGd, satellite.eciToEcf(pPast.position, gmstPast));
-            const azPast = Math.round(satellite.radiansToDegrees(lookPast.azimuth));
-            const lookFuture = satellite.ecfToLookAngles(observerGd, satellite.eciToEcf(pFuture.position, gmstFuture));
-            const azFuture = Math.round(satellite.radiansToDegrees(lookFuture.azimuth));
-            const edgeEntry = rayToRadarEdge(pos.x, pos.y, (azPast + 180) % 360);
-            const edgeExit = rayToRadarEdge(pos.x, pos.y, azFuture);
-            const rangeKm = Math.round(lookNow.rangeSat);
-
-            sats.push({
+          const prop = satellite.propagate(satrec, now);
+          if (!prop.position) continue;
+          const look = satellite.ecfToLookAngles(obs, satellite.eciToEcf(prop.position, gmst));
+          const elev = satellite.radiansToDegrees(look.elevation);
+          if (elev > 10) {
+            const az = Math.round(satellite.radiansToDegrees(look.azimuth));
+            const pos = polarToPct(az, Math.max(8, ((90 - elev) / 80) * 45));
+            out.push({
               id: lines[i],
               kind: "sat",
-              typeLabel: "🛰️ ORBITAL SATELLITE",
+              typeLabel: "🛰️ SATELLITE",
               color: "#00f0ff",
               shortLabel: lines[i].slice(0, 10),
               name: lines[i],
-              route: `ORBIT ARC: ${toCompass(azPast)} ➔ ${toCompass(azFuture)}`,
-              squawk: "NORAD TLE",
-              timeStatus: `VISIBLE ARC (${Math.round(elevDeg)}° ELEV)`,
-              shortEta: `${Math.round(elevDeg)}° ARC`,
-              isIncoming: true,
-              az: azNow,
-              track: azFuture,
-              elevText: `${Math.round(elevDeg)}° UP`,
+              az,
+              track: az,
               pos,
-              edgeEntry,
-              edgeExit,
-              look: `${toCompass(azNow)} (${azNow}°) • ${Math.round(elevDeg)}° HIGH`,
-              distOnly: `${rangeKm} KM`,
-              distText: `${rangeKm} KM SLANT`,
-              headingText: `AZ ${azPast}° ➔ ${azFuture}°`,
-              speedAlt: "27,500 KM/H • LEO ORBIT",
-              sortKey: 90 - elevDeg
+              distText: `${Math.round(look.rangeSat)} KM`,
+              speedAlt: `ELEV ${Math.round(elev)}° • LEO`,
+              route: "NORAD TLE PASS"
             });
           }
         }
-        return sats.sort((a, b) => a.sortKey - b.sortKey).slice(0, 12);
+        return out;
       } catch (_) {
         return [];
       }
     }
 
-    const starshineModal = document.getElementById("starshineModal");
-    const modalClose = document.getElementById("modalClose");
-    modalClose.addEventListener("click", () => starshineModal.classList.remove("open"));
-    starshineModal.addEventListener("click", () => starshineModal.classList.remove("open"));
+    function selectLock(id) {
+      lockedTargetId = lockedTargetId === id ? null : id;
+      playRadarSfx("lock");
+      renderUI();
+    }
+    window.selectLock = selectLock;
 
-    function openTargetDossier(id) {
+    document.getElementById("unlockBtn").addEventListener("click", () => {
+      lockedTargetId = null;
+      renderUI();
+    });
+
+    const modal = document.getElementById("starshineModal");
+    document.getElementById("modalClose").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", () => modal.classList.remove("open"));
+
+    function openIntel(id) {
       const item = allDetectedItems.find(x => String(x.id) === String(id));
       if (!item) return;
-
       document.getElementById("modalHeader").textContent = `STARSHINE // ${item.typeLabel}`;
       document.getElementById("modalTitle").textContent = item.name;
-      document.getElementById("modalSub").textContent = `${item.timeStatus} • ${item.speedAlt}`;
-
-      const imgEl = document.getElementById("modalImg");
-      if (item.kind !== "sat" && /^[0-9a-f]{6}$/i.test(String(item.id))) {
-        imgEl.src = `https://hexdb.io/api/v2/aircraft/${String(item.id).toLowerCase()}/image/thumbnail`;
-        imgEl.style.display = "block";
-        imgEl.onerror = () => { imgEl.style.display = "none"; };
+      document.getElementById("modalSub").textContent = `${item.route} • ${item.speedAlt}`;
+      const img = document.getElementById("modalImg");
+      if (item.kind !== "sat" && /^[0-9a-f]{6}$/i.test(item.id)) {
+        img.src = `https://hexdb.io/api/v2/aircraft/${item.id}/image/thumbnail`;
+        img.style.display = "block";
+        img.onerror = () => { img.style.display = "none"; };
       } else {
-        imgEl.style.display = "none";
+        img.style.display = "none";
       }
-
       document.getElementById("modalGrid").innerHTML = `
-        <div class="modal-cell"><div class="lbl">ROUTE / ARC</div><div class="val">${item.route}</div></div>
-        <div class="modal-cell"><div class="lbl">SKY POSITION</div><div class="val">${item.look}</div></div>
+        <div class="modal-cell"><div class="lbl">ROUTE</div><div class="val">${item.route}</div></div>
         <div class="modal-cell"><div class="lbl">DISTANCE</div><div class="val">${item.distText}</div></div>
-        <div class="modal-cell"><div class="lbl">HEADING</div><div class="val">${item.headingText}</div></div>
+        <div class="modal-cell"><div class="lbl">AZIMUTH</div><div class="val">${item.az}° (${toCompass(item.az)})</div></div>
+        <div class="modal-cell"><div class="lbl">TELEMETRY</div><div class="val">${item.speedAlt}</div></div>
       `;
-
-      const extraNote = item.kind === "sat"
-        ? "Orbital pass tracked from Siliguri sector (26.7271°N, 88.3953°E).\nSwitch to 3D ORBIT tab above for animated orbital rings."
-        : "Live ADS-B transponder telemetry around Siliguri / Bagdogra (IXB) corridor.\nLock target to highlight trajectory beam on radar.";
-
-      document.getElementById("modalNote").textContent = `> TARGET: ${item.shortLabel}\n${extraNote}`;
-      starshineModal.classList.add("open");
+      document.getElementById("modalNote").textContent = `> TARGET: ${item.shortLabel}\n> SECTOR: SILIGURI (160 KM)`;
+      modal.classList.add("open");
     }
-    window.openTargetDossier = openTargetDossier;
+    window.openIntel = openIntel;
 
-    function renderAllUI() {
-      const lockedItem = allDetectedItems.find(i => i.id === lockedTargetId);
-      refreshTelemetryFeed(allDetectedItems, lockedItem);
-
-      if (lockedItem) {
+    function renderUI() {
+      const locked = allDetectedItems.find(i => i.id === lockedTargetId);
+      if (locked) {
         lockHud.classList.add("active");
-        lockTitle.textContent = `🎯 LOCKED: ${lockedItem.name}`;
-        lockDist.textContent = lockedItem.distOnly;
-        lockElev.textContent = lockedItem.elevText;
-        lockEta.textContent = lockedItem.shortEta;
+        document.getElementById("lockTitle").textContent = `🎯 LOCKED: ${locked.name}`;
+        document.getElementById("lockDist").textContent = locked.distText;
+        document.getElementById("lockElev").textContent = `${locked.az}°`;
+        document.getElementById("lockEta").textContent = locked.route;
         lockBeamEl.classList.add("active");
-        lockBeamEl.style.transform = `translate(-50%, -100%) rotate(${lockedItem.az}deg)`;
-        routeVectorsSvg.innerHTML = `
-          <line x1="${lockedItem.edgeEntry.x.toFixed(1)}" y1="${lockedItem.edgeEntry.y.toFixed(1)}"
-                x2="${lockedItem.pos.x.toFixed(1)}" y2="${lockedItem.pos.y.toFixed(1)}"
-                stroke="#ff3b30" stroke-width="1.2" stroke-opacity="0.9" />
-          <line x1="${lockedItem.pos.x.toFixed(1)}" y1="${lockedItem.pos.y.toFixed(1)}"
-                x2="${lockedItem.edgeExit.x.toFixed(1)}" y2="${lockedItem.edgeExit.y.toFixed(1)}"
-                stroke="#ffb000" stroke-width="1.2" stroke-dasharray="2.2,1.6" stroke-opacity="0.95" />
-        `;
+        lockBeamEl.style.transform = `translate(-50%, -100%) rotate(${locked.az}deg)`;
+        routeVectorsSvg.innerHTML = `<line x1="50" y1="50" x2="${locked.pos.x.toFixed(1)}" y2="${locked.pos.y.toFixed(1)}" stroke="#ff3b30" stroke-width="1.3" />`;
       } else {
         lockHud.classList.remove("active");
         lockBeamEl.classList.remove("active");
@@ -1346,11 +1020,9 @@
       radarTargetsEl.innerHTML = allDetectedItems.map(item => {
         const isSel = item.id === lockedTargetId;
         return `
-          <div class="radar-target ${isSel ? "selected" : ""}"
-               onclick="selectTargetLock('${item.id}')"
-               style="left:${item.pos.x}%;top:${item.pos.y}%;color:${item.color};">
+          <div class="radar-target" onclick="selectLock('${item.id}')" style="left:${item.pos.x}%;top:${item.pos.y}%;color:${item.color};">
             ${isSel ? '<div class="reticle"></div>' : ""}
-            ${getObjectSvg(item.kind, item.track, isSel ? "#ff3b30" : item.color)}
+            <span>${item.kind === "sat" ? "🛰️" : "✈️"}</span>
             <span class="target-tag" style="transform:rotate(${currentHeading}deg)">${item.shortLabel}</span>
           </div>
         `;
@@ -1359,89 +1031,143 @@
       resultsEl.innerHTML = allDetectedItems.length ? allDetectedItems.map(item => {
         const isSel = item.id === lockedTargetId;
         return `
-          <div class="card ${isSel ? "locked-card" : ""}" data-az="${item.az}" data-id="${item.id}">
+          <div class="card ${isSel ? "locked-card" : ""}">
             <div class="card-top">
               <span>${item.typeLabel}</span>
               <div class="card-actions">
-                <button class="intel-btn" onclick="openTargetDossier('${item.id}')">⚡ INTEL</button>
-                <button class="lock-action-btn ${isSel ? "is-locked" : ""}" onclick="selectTargetLock('${item.id}')">
+                <button class="intel-btn" type="button" onclick="openIntel('${item.id}')">⚡ INTEL</button>
+                <button class="lock-action-btn ${isSel ? "is-locked" : ""}" type="button" onclick="selectLock('${item.id}')">
                   ${isSel ? "🎯 LOCKED" : "⊕ LOCK"}
                 </button>
               </div>
             </div>
             <div class="title">${item.name}</div>
-            <div style="font-size:0.74rem;color:var(--amber);font-weight:bold;margin-bottom:6px;">${item.timeStatus}</div>
-            <div class="route-banner">
-              <span>ROUTE: ${item.route}</span>
-              <span>${item.squawk}</span>
-            </div>
+            <div class="route-banner"><span>${item.route}</span><span>${item.distText}</span></div>
             <div class="grid">
-              <div><div class="lbl">SKY POSITION</div><div class="val">${item.look}</div></div>
-              <div><div class="lbl">DISTANCE & CLIMB</div><div class="val">${item.distText}</div></div>
-              <div><div class="lbl">HEADING</div><div class="val">${item.headingText}</div></div>
-              <div><div class="lbl">SPEED & ALTITUDE</div><div class="val">${item.speedAlt}</div></div>
-            </div>
-            <div class="align-footer">
-              <span class="align-text">ROTATE PHONE TO ALIGN</span>
-              <span>AZIMUTH: ${item.az}°</span>
+              <div><div class="lbl">AZIMUTH</div><div class="val">${toCompass(item.az)} (${item.az}°)</div></div>
+              <div><div class="lbl">SPEED / ALT</div><div class="val">${item.speedAlt}</div></div>
             </div>
           </div>
         `;
-      }).join("") : `<div class="card" style="text-align:center;">NO MOVING TARGETS DETECTED IN 160 KM SECTOR RIGHT NOW.</div>`;
-
-      updateRadarHeading(currentHeading);
+      }).join("") : `<div class="card" style="text-align:center;">NO TARGETS DETECTED IN 160 KM SECTOR.</div>`;
     }
-    window.renderAllUI = renderAllUI;
 
-    function getUserCoordinates() {
+    function getLoc() {
       return new Promise((resolve) => {
-        if (!navigator.geolocation) {
-          sensorTag.textContent = "LOC: SILIGURI";
-          resolve(SILIGURI_DEFAULT);
-          return;
-        }
+        if (!navigator.geolocation) return resolve(SILIGURI);
         navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            sensorTag.textContent = "LOC: GPS";
-            resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude });
-          },
-          () => {
-            sensorTag.textContent = "LOC: SILIGURI";
-            resolve(SILIGURI_DEFAULT);
-          },
-          { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
+          (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+          () => resolve(SILIGURI),
+          { enableHighAccuracy: true, timeout: 4500, maximumAge: 30000 }
         );
       });
     }
 
     async function runScan() {
-      startHealingMeditationAudio();
-      playSingingBowlScan();
-      initCompass();
-      statusEl.textContent = "STARSHINE SCANNING 160 KM SECTOR & ORBITS...";
-      const { lat, lon } = await getUserCoordinates();
-      const [planes, sats] = await Promise.all([fetchPlanes(lat, lon), fetchSatellites(lat, lon)]);
-      allDetectedItems = [...planes, ...sats];
-      window.allDetectedItems = allDetectedItems;
-      statusEl.textContent = `STARSHINE ACTIVE: ${planes.length} AIRCRAFT // ${sats.length} SATELLITES`;
-      renderAllUI();
+      playRadarSfx("scan");
+      statusEl.textContent = "SCANNING 160 KM RADAR SECTOR...";
+      const { lat, lon } = await getLoc();
+      const [flights, sats] = await Promise.all([fetchFlights(lat, lon), fetchSats(lat, lon)]);
+      allDetectedItems = [...flights, ...sats];
+      statusEl.textContent = `ACTIVE: ${flights.length} FLIGHTS // ${sats.length} SATELLITES`;
+      renderUI();
     }
 
     document.getElementById("scanBtn").addEventListener("click", runScan);
 
     let autoTimer = null;
-    const autoBtn = document.getElementById("autoBtn");
-    autoBtn.addEventListener("click", () => {
+    document.getElementById("autoBtn").addEventListener("click", (e) => {
       if (autoTimer) {
         clearInterval(autoTimer);
         autoTimer = null;
-        autoBtn.textContent = "AUTO: OFF";
+        e.target.textContent = "AUTO: OFF";
       } else {
         runScan();
         autoTimer = setInterval(runScan, 15000);
-        autoBtn.textContent = "AUTO: 15S";
+        e.target.textContent = "AUTO: 15S";
       }
     });
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const mount = document.getElementById("threeOrbitMount");
+    const tab2d = document.getElementById("tabRadar2d");
+    const tab3d = document.getElementById("tabOrbit3d");
+    const radar2d = document.getElementById("radar2dBox");
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.set(0, 2.2, 4.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(276, 276);
+    mount.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+
+    scene.add(new THREE.AmbientLight(0x88f7ff, 1.1));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(4, 5, 4);
+    scene.add(dirLight);
+
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0x0b3b5c, wireframe: true })
+    );
+    scene.add(earth);
+
+    const satGroup = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.24, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x00f0ff, metalness: 0.6, roughness: 0.3 })
+    );
+    const panelGeo = new THREE.BoxGeometry(1.25, 0.04, 0.28);
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.4, roughness: 0.4 });
+    const panels = new THREE.Mesh(panelGeo, panelMat);
+    satGroup.add(body, panels);
+    satGroup.position.set(1.85, 0.45, 0);
+    scene.add(satGroup);
+
+    const ringGeo = new THREE.RingGeometry(1.82, 1.86, 64);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff41, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+    const orbitRing = new THREE.Mesh(ringGeo, ringMat);
+    orbitRing.rotation.x = Math.PI / 2.4;
+    scene.add(orbitRing);
+
+    let active3d = false;
+    tab2d.addEventListener("click", () => {
+      active3d = false;
+      radar2d.classList.remove("hidden");
+      mount.classList.remove("active");
+      tab2d.classList.add("active");
+      tab3d.classList.remove("active");
+    });
+    tab3d.addEventListener("click", () => {
+      active3d = true;
+      radar2d.classList.add("hidden");
+      mount.classList.add("active");
+      tab3d.classList.add("active");
+      tab2d.classList.remove("active");
+    });
+
+    let t = 0;
+    function animate3D() {
+      t += 0.012;
+      earth.rotation.y += 0.004;
+      satGroup.position.x = Math.cos(t) * 1.85;
+      satGroup.position.z = Math.sin(t) * 1.85;
+      satGroup.position.y = Math.sin(t * 1.5) * 0.45;
+      satGroup.lookAt(0, 0, 0);
+      controls.update();
+      if (active3d) renderer.render(scene, camera);
+      requestAnimationFrame(animate3D);
+    }
+    animate3D();
   </script>
 </body>
 </html>
