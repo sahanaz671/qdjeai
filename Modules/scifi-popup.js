@@ -13,28 +13,39 @@
     B38M: "162–210 seats (MAX narrowbody)",
     B77W: "350–396 seats (Heavy twin widebody)",
     B789: "250–290+ seats (Dreamliner widebody)",
+    E35L: "12–16 passengers (Executive business jet)",
+    GLEX: "13–19 passengers (Ultra-long-range business jet)",
     AT72: "64–78 seats (Regional turboprop)",
     DH8D: "68–90 seats (Regional turboprop)"
+  };
+
+  const CALLSIGN_PREFIX_OPERATORS = {
+    AXB: "Air India Express (AXB callsign)",
+    IGO: "IndiGo (IGO callsign)",
+    AIC: "Air India (AIC callsign)",
+    VTI: "Air India / Vistara legacy (VTI callsign)",
+    SEJ: "SpiceJet (SEJ callsign)",
+    AKJ: "Akasa Air (AKJ callsign)"
   };
 
   const SATELLITE_PROFILES = [
     {
       match: /ISS|ZARYA|STATION/i,
       country: "Multi-National (US, Russia, Japan, Europe, Canada)",
-      launch: "Nov 20, 1998 (Zarya module)",
-      fact: "Orbits Earth roughly every 90 minutes at ~27,600 km/h while hosting rotating crews in low Earth orbit."
+      launch: "Nov 20, 1998",
+      fact: "Circles Earth about every 90 minutes in low Earth orbit.\nHosts rotating crews conducting microgravity research."
     },
     {
       match: /STARLINK/i,
       country: "United States (SpaceX)",
-      launch: "2019–Present (Constellation batches)",
-      fact: "Uses laser inter-satellite links and low-altitude orbits to cut latency for broadband coverage."
+      launch: "2019–Present",
+      fact: "Operates in low Earth orbit to keep signal delay low.\nUses optical laser links between satellites in space."
     },
     {
       match: /NOAA|METOP|GOES/i,
       country: "United States / Europe",
-      launch: "Varies by satellite series",
-      fact: "Monitors atmospheric temperature, moisture, and severe weather patterns to support forecasting."
+      launch: "Series varies",
+      fact: "Tracks cloud cover, storm systems, and atmospheric layers.\nFeeds daily weather and climate models worldwide."
     }
   ];
 
@@ -44,18 +55,40 @@
     return match ? match[1].toUpperCase() : "";
   }
 
+  function getCallsignPrefix(item) {
+    const label = String(item.shortLabel || item.name || "").trim().toUpperCase();
+    const match = label.match(/^([A-Z]{3})\d/);
+    return match ? match[1] : "";
+  }
+
+  function getOperatorLabel(item, intelText) {
+    const match = intelText.match(/AIRLINE\s*\/\s*OWNER:\s*([^\n]+)/i);
+    const current = match ? match[1].trim() : "";
+    const prefix = getCallsignPrefix(item);
+    const knownPrefix = prefix && CALLSIGN_PREFIX_OPERATORS[prefix];
+
+    if (current && !/unlisted operator/i.test(current)) {
+      return current;
+    }
+    if (knownPrefix) {
+      return knownPrefix;
+    }
+    return current || "Unlisted Operator";
+  }
+
   function getCapacityEstimate(item) {
     if (item.kind !== "jet" && item.kind !== "aircraft") {
       return "N/A (Uncrewed / Orbital object)";
     }
     const code = extractTypeCode(item);
     if (code && AIRCRAFT_CAPACITY[code]) return AIRCRAFT_CAPACITY[code];
-    if (/A38|B74|B77|B78|A35|A33/i.test(code)) return "~250–500+ seats (Estimated widebody class)";
-    if (/A32|A20|A21|A31|B73|B38|E19|CRJ/i.test(code)) return "~100–220 seats (Estimated narrowbody class)";
-    return "Est. Varies by configuration (Type unlisted)";
+    if (/GLEX|E35L|GL5T|GL7T|F900|CL35|C56X/i.test(code)) return "8–19 passengers (Business / VIP jet)";
+    if (/A38|B74|B77|B78|A35|A33/i.test(code)) return "~250–500+ seats (Widebody class)";
+    if (/A32|A20|A21|A31|B73|B38|E19|CRJ/i.test(code)) return "~100–220 seats (Narrowbody class)";
+    return "Est. Varies by cabin layout";
   }
 
-  function getSatelliteOrigin(item) {
+  function getSatelliteInfo(item) {
     const label = `${item.name || ""} ${item.shortLabel || ""} ${item.typeLabel || ""}`;
     const found = SATELLITE_PROFILES.find(p => p.match.test(label));
     if (found) {
@@ -65,18 +98,23 @@
       };
     }
     return {
-      origin: "Origin / Launch Date: Catalog match pending (Tracked via orbital pass)",
-      fact: "Satellites trade fuel for orbital speed—staying aloft by falling around Earth's curve at high velocity."
+      origin: "Country / Launch: Pending catalog match",
+      fact: "Stays in orbit by matching forward speed to Earth's curve.\nPasses overhead only during specific orbital windows."
     };
   }
 
   function getInterestingLines(item, isSatellite) {
     if (isSatellite) {
-      return getSatelliteOrigin(item).fact;
+      return getSatelliteInfo(item).fact;
     }
     const code = extractTypeCode(item);
-    const speedAlt = item.speedAlt || "live telemetry";
-    return `Transponder target ${item.shortLabel || item.id} (${code || "AIRCRAFT"}) reporting ${speedAlt}. High-altitude commercial/sector flights balance fuel burn, jet streams, and air-corridor spacing.`;
+    if (/GLEX|E35L|GL5T|GL7T|F900|CL35|C56X/i.test(code)) {
+      return "Business jets often fly point-to-point routes and higher altitudes.\nThey can reach regional or long-range airports off main trunk lines.";
+    }
+    if (/B38M|A20N|A21N|B738|A320|A321/i.test(code)) {
+      return "Modern narrowbodies link major hubs and busy regional sectors.\nCruising near tropopause altitudes helps cut fuel burn on medium hops.";
+    }
+    return "Flight corridors keep opposing and crossing traffic separated.\nTransponder pings update ground trackers as the aircraft moves.";
   }
 
   const style = document.createElement("style");
@@ -190,7 +228,7 @@
         <button class="omega-edex-close" id="omegaEdexClose">✕ CLOSE</button>
       </div>
       <div class="omega-edex-hero">
-        <img id="omegaEdexImg" class="omega-edex-img" alt="Target visual" onerror="this.style.display='none'">
+        <img id="omegaEdexImg" class="omega-edex-img" alt="Target visual">
         <div>
           <div id="omegaEdexTitle" style="font-size:0.98rem;font-weight:bold;color:#fff;">--</div>
           <div id="omegaEdexSub" style="font-size:0.7rem;color:#ffb000;margin-top:2px;">--</div>
@@ -221,6 +259,10 @@
     const cardImg = card ? card.querySelector(".omega-intel-box img") : null;
 
     const imgEl = document.getElementById("omegaEdexImg");
+    imgEl.onerror = function () {
+      imgEl.style.display = "none";
+    };
+
     const hexClean = String(item.id || "").trim().toLowerCase();
     const fallbackAcImg = /^[0-9a-f]{6}$/.test(hexClean)
       ? `https://hexdb.io/api/v2/aircraft/${hexClean}/image/thumbnail`
@@ -234,29 +276,30 @@
       imgEl.style.display = "none";
     }
 
+    const operatorLabel = isSatellite
+      ? getSatelliteInfo(item).origin
+      : getOperatorLabel(item, intelText);
     const routeOrOrigin = isSatellite
-      ? getSatelliteOrigin(item).origin
+      ? getSatelliteInfo(item).origin
       : (item.route || "ROUTE: UNLISTED / EN ROUTE");
     const timingEta = item.timeStatus || "TIMING / ETA: LIVE TRACKING";
     const capacity = getCapacityEstimate(item);
-    const interestingNote = getInterestingLines(item, isSatellite);
+    const interestingLines = getInterestingLines(item, isSatellite);
 
     document.getElementById("omegaEdexHeader").textContent = `EDEX-UI // ${item.typeLabel || "TARGET"}`;
     document.getElementById("omegaEdexTitle").textContent = item.name || item.shortLabel;
-    document.getElementById("omegaEdexSub").textContent = `${routeOrOrigin} • ${timingEta}`;
+    document.getElementById("omegaEdexSub").textContent = `${operatorLabel} • ${timingEta}`;
 
     document.getElementById("omegaEdexGrid").innerHTML = `
       <div class="omega-edex-cell"><div class="omega-edex-lbl">ROUTE / ORIGIN</div><div class="omega-edex-val">${routeOrOrigin}</div></div>
       <div class="omega-edex-cell"><div class="omega-edex-lbl">TIMING / ETA</div><div class="omega-edex-val">${timingEta}</div></div>
       <div class="omega-edex-cell"><div class="omega-edex-lbl">PASSENGER CAPACITY</div><div class="omega-edex-val">${capacity}</div></div>
-      <div class="omega-edex-cell"><div class="omega-edex-lbl">SPEED & ALTITUDE</div><div class="omega-edex-val">${item.speedAlt || "--"}</div></div>
+      <div class="omega-edex-cell"><div class="omega-edex-lbl">OPERATOR / INTEL</div><div class="omega-edex-val">${operatorLabel}</div></div>
     `;
 
     document.getElementById("omegaEdexLog").textContent =
-      `> MOUNTING TARGET TELEMETRY [${item.shortLabel || item.id}]...\n` +
-      `> SKY / DIST: ${item.look || "--"} | ${item.distText || item.distOnly || "--"}\n` +
-      `> BRIEFING: ${interestingNote}\n` +
-      (intelText ? `> CARD INTEL:\n${intelText}` : `> NO EXTRA CARD INTEL`);
+      `> TARGET: ${item.shortLabel || item.id} (${item.speedAlt || "N/A"})\n` +
+      `${interestingLines}`;
 
     modal.classList.add("open");
   };
