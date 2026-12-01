@@ -31,6 +31,16 @@
 
   const ORBITAL_PROFILES = [
     {
+      match: /MIDORI\s*II|ADEOS-?II/i,
+      origin: "Japan (JAXA / NASDA) • Launched Dec 14, 2002",
+      fact: "Earth observation satellite launched on an H-IIA rocket.\nStudied ocean winds, sea surface color, and ozone."
+    },
+    {
+      match: /\bSL-3\s*R\/B\b/i,
+      origin: "Soviet Union / Russia • Vostok-2M / Tsiklon-3 Stage",
+      fact: "Spent upper stage / rocket body tracked in low Earth orbit.\nFollows a high-inclination pass arc across mid-latitudes."
+    },
+    {
       match: /ISS|ZARYA|STATION/i,
       origin: "Multi-National • Launched Nov 20, 1998",
       fact: "Orbits Earth roughly every 90 minutes in low Earth orbit.\nSupports continuous crewed research and station operations."
@@ -43,12 +53,7 @@
     {
       match: /ATLAS CENTAUR|CENTAUR/i,
       origin: "United States (ULA / Convair) • Upper Stage / R/B",
-      fact: "High-energy liquid hydrogen/oxygen upper stage left in orbit.\nOften tracked as orbital debris/rocket body after payload deploy."
-    },
-    {
-      match: /NOAA|METOP|GOES/i,
-      origin: "US / Europe • Weather & Climate Series",
-      fact: "Monitors cloud decks, storms, and atmospheric profiles.\nSupports global weather forecasting and Earth observation."
+      fact: "High-energy upper stage left in orbit after payload release.\nTracked along its orbital path without active propulsion."
     }
   ];
 
@@ -104,6 +109,19 @@
     return "Commercial sectors follow structured air corridors.\nTransponder replies refresh speed, track, and altitude live.";
   }
 
+  async function safeFetchJson(url) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function fetchLiveIntel(item) {
     const hex = extractHex(item);
     const callsign = extractCallsign(item);
@@ -112,31 +130,26 @@
     if (cache.has(key)) return cache.get(key);
 
     const result = { route: "", operator: "", image: "" };
-    try {
-      if (callsign) {
-        const rRes = await fetch(`https://hexdb.io/api/v2/routes/icao/${callsign}`);
-        if (rRes.ok) {
-          const rJson = await rRes.json();
-          if (rJson && rJson.route) result.route = `ROUTE: ${rJson.route}`;
-        }
+
+    if (callsign) {
+      const rJson = await safeFetchJson(`https://hexdb.io/api/v2/routes/icao/${encodeURIComponent(callsign)}`);
+      if (rJson && typeof rJson.route === "string" && rJson.route.trim()) {
+        result.route = `ROUTE: ${rJson.route.trim()}`;
       }
-      if (hex) {
-        const aRes = await fetch(`https://api.adsbdb.com/v0/aircraft/${hex}${callsign ? `?callsign=${encodeURIComponent(callsign)}` : ""}`);
-        if (aRes.ok) {
-          const aJson = await aRes.json();
-          const ac = aJson && aJson.response && aJson.response.aircraft;
-          const fr = aJson && aJson.response && aJson.response.flightroute;
-          if (ac && ac.registered_owner) result.operator = ac.registered_owner;
-          if (ac && ac.url_photo) result.image = ac.url_photo;
-          if (!result.route && fr && fr.origin && fr.destination) {
-            const o = fr.origin.iata_code || fr.origin.icao_code || "";
-            const d = fr.destination.iata_code || fr.destination.icao_code || "";
-            if (o && d) result.route = `ROUTE: ${o} -> ${d}`;
-          }
-        }
+    }
+
+    if (hex) {
+      const q = callsign ? `?callsign=${encodeURIComponent(callsign)}` : "";
+      const aJson = await safeFetchJson(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(hex)}${q}`);
+      const ac = aJson && aJson.response && aJson.response.aircraft;
+      const fr = aJson && aJson.response && aJson.response.flightroute;
+      if (ac && ac.registered_owner) result.operator = String(ac.registered_owner).trim();
+      if (ac && ac.url_photo) result.image = String(ac.url_photo).trim();
+      if (!result.route && fr && fr.origin && fr.destination) {
+        const o = fr.origin.iata_code || fr.origin.icao_code || "";
+        const d = fr.destination.iata_code || fr.destination.icao_code || "";
+        if (o && d) result.route = `ROUTE: ${o} -> ${d}`;
       }
-    } catch (_) {
-      // Keep graceful fallback without raising runtime error
     }
 
     cache.set(key, result);
@@ -349,21 +362,26 @@
   }
 
   window.openOmegaTargetPopup = async function (targetId) {
-    const items = Array.isArray(window.allDetectedItems) ? window.allDetectedItems : [];
-    const item = items.find(x => String(x.id) === String(targetId));
-    if (!item) return;
+    try {
+      const items = Array.isArray(window.allDetectedItems) ? window.allDetectedItems : [];
+      const item = items.find(x => String(x.id) === String(targetId));
+      if (!item) return;
 
-    const scanBar = document.getElementById("omegaScanBar");
-    renderModalContent(item, null);
-    scanBar.classList.add("active");
-    modal.classList.add("open");
+      const scanBar = document.getElementById("omegaScanBar");
+      renderModalContent(item, null);
+      if (scanBar) scanBar.classList.add("active");
+      modal.classList.add("open");
 
-    const minWait = new Promise(resolve => setTimeout(resolve, 1500));
-    const [live] = await Promise.all([fetchLiveIntel(item), minWait]);
+      const minWait = new Promise(resolve => setTimeout(resolve, 1200));
+      const [live] = await Promise.all([fetchLiveIntel(item), minWait]);
 
-    if (modal.classList.contains("open")) {
-      renderModalContent(item, live);
-      scanBar.classList.remove("active");
+      if (modal.classList.contains("open")) {
+        renderModalContent(item, live);
+        if (scanBar) scanBar.classList.remove("active");
+      }
+    } catch (_) {
+      const scanBar = document.getElementById("omegaScanBar");
+      if (scanBar) scanBar.classList.remove("active");
     }
   };
 
