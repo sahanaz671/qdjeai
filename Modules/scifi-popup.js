@@ -1,6 +1,8 @@
 (function () {
   if (document.getElementById("omegaScifiModal")) return;
 
+  const cache = new Map();
+
   const AIRCRAFT_CAPACITY = {
     A20N: "150–186 seats (Narrowbody twinjet)",
     A21N: "180–220 seats (Extended narrowbody)",
@@ -19,102 +21,126 @@
     DH8D: "68–90 seats (Regional turboprop)"
   };
 
-  const CALLSIGN_PREFIX_OPERATORS = {
-    AXB: "Air India Express (AXB callsign)",
-    IGO: "IndiGo (IGO callsign)",
-    AIC: "Air India (AIC callsign)",
-    VTI: "Air India / Vistara legacy (VTI callsign)",
-    SEJ: "SpiceJet (SEJ callsign)",
-    AKJ: "Akasa Air (AKJ callsign)"
+  const CALLSIGN_OPERATORS = {
+    AXB: "Air India Express (AXB)",
+    IGO: "IndiGo (IGO)",
+    AIC: "Air India (AIC)",
+    SEJ: "SpiceJet (SEJ)",
+    AKJ: "Akasa Air (AKJ)"
   };
 
-  const SATELLITE_PROFILES = [
+  const ORBITAL_PROFILES = [
     {
       match: /ISS|ZARYA|STATION/i,
-      country: "Multi-National (US, Russia, Japan, Europe, Canada)",
-      launch: "Nov 20, 1998",
-      fact: "Circles Earth about every 90 minutes in low Earth orbit.\nHosts rotating crews conducting microgravity research."
+      origin: "Multi-National • Launched Nov 20, 1998",
+      fact: "Orbits Earth roughly every 90 minutes in low Earth orbit.\nSupports continuous crewed research and station operations."
     },
     {
       match: /STARLINK/i,
-      country: "United States (SpaceX)",
-      launch: "2019–Present",
-      fact: "Operates in low Earth orbit to keep signal delay low.\nUses optical laser links between satellites in space."
+      origin: "United States (SpaceX) • Launched 2019–Present",
+      fact: "Flies in low Earth orbit to reduce communication delay.\nUses inter-satellite laser links across the constellation."
+    },
+    {
+      match: /ATLAS CENTAUR|CENTAUR/i,
+      origin: "United States (ULA / Convair) • Upper Stage / R/B",
+      fact: "High-energy liquid hydrogen/oxygen upper stage left in orbit.\nOften tracked as orbital debris/rocket body after payload deploy."
     },
     {
       match: /NOAA|METOP|GOES/i,
-      country: "United States / Europe",
-      launch: "Series varies",
-      fact: "Tracks cloud cover, storm systems, and atmospheric layers.\nFeeds daily weather and climate models worldwide."
+      origin: "US / Europe • Weather & Climate Series",
+      fact: "Monitors cloud decks, storms, and atmospheric profiles.\nSupports global weather forecasting and Earth observation."
     }
   ];
 
+  function extractHex(item) {
+    const h = String(item.id || "").trim().toLowerCase();
+    return /^[0-9a-f]{6}$/.test(h) ? h : "";
+  }
+
+  function extractCallsign(item) {
+    const raw = String(item.shortLabel || item.name || "").trim().toUpperCase();
+    const token = raw.split(/\s+/)[0];
+    return /^[A-Z]{2,3}\d+[A-Z0-9]*$/.test(token) ? token : "";
+  }
+
   function extractTypeCode(item) {
     const raw = `${item.name || ""} ${item.shortLabel || ""}`;
-    const match = raw.match(/\[([A-Z0-9]{3,4})\]/i);
-    return match ? match[1].toUpperCase() : "";
+    const m = raw.match(/\[([A-Z0-9]{3,4})\]/i);
+    return m ? m[1].toUpperCase() : "";
   }
 
-  function getCallsignPrefix(item) {
-    const label = String(item.shortLabel || item.name || "").trim().toUpperCase();
-    const match = label.match(/^([A-Z]{3})\d/);
-    return match ? match[1] : "";
-  }
-
-  function getOperatorLabel(item, intelText) {
-    const match = intelText.match(/AIRLINE\s*\/\s*OWNER:\s*([^\n]+)/i);
-    const current = match ? match[1].trim() : "";
-    const prefix = getCallsignPrefix(item);
-    const knownPrefix = prefix && CALLSIGN_PREFIX_OPERATORS[prefix];
-
-    if (current && !/unlisted operator/i.test(current)) {
-      return current;
-    }
-    if (knownPrefix) {
-      return knownPrefix;
-    }
-    return current || "Unlisted Operator";
-  }
-
-  function getCapacityEstimate(item) {
-    if (item.kind !== "jet" && item.kind !== "aircraft") {
-      return "N/A (Uncrewed / Orbital object)";
-    }
+  function getCapacity(item) {
+    if (item.kind !== "jet" && item.kind !== "aircraft") return "N/A (Orbital / Uncrewed)";
     const code = extractTypeCode(item);
     if (code && AIRCRAFT_CAPACITY[code]) return AIRCRAFT_CAPACITY[code];
-    if (/GLEX|E35L|GL5T|GL7T|F900|CL35|C56X/i.test(code)) return "8–19 passengers (Business / VIP jet)";
-    if (/A38|B74|B77|B78|A35|A33/i.test(code)) return "~250–500+ seats (Widebody class)";
-    if (/A32|A20|A21|A31|B73|B38|E19|CRJ/i.test(code)) return "~100–220 seats (Narrowbody class)";
+    if (/GLEX|E35L|GL5T|GL7T|F900|CL35|C56X/i.test(code)) return "8–19 seats (Business jet)";
+    if (/A38|B74|B77|B78|A35|A33/i.test(code)) return "~250–500+ seats (Widebody)";
+    if (/A32|A20|A21|A31|B73|B38|E19|CRJ/i.test(code)) return "~100–220 seats (Narrowbody)";
     return "Est. Varies by cabin layout";
   }
 
-  function getSatelliteInfo(item) {
-    const label = `${item.name || ""} ${item.shortLabel || ""} ${item.typeLabel || ""}`;
-    const found = SATELLITE_PROFILES.find(p => p.match.test(label));
-    if (found) {
+  function getOrbitalInfo(item) {
+    const text = `${item.name || ""} ${item.shortLabel || ""} ${item.typeLabel || ""}`;
+    const hit = ORBITAL_PROFILES.find(p => p.match.test(text));
+    if (hit) return hit;
+    if (/R\/B|ROCKET/i.test(text)) {
       return {
-        origin: `${found.country} • Launch: ${found.launch}`,
-        fact: found.fact
+        origin: "Rocket Body (R/B) • Spent Launch Stage",
+        fact: "Upper rocket stage remaining in orbit after payload release.\nTracks along orbital path without active propulsion."
       };
     }
     return {
-      origin: "Country / Launch: Pending catalog match",
-      fact: "Stays in orbit by matching forward speed to Earth's curve.\nPasses overhead only during specific orbital windows."
+      origin: "Orbital Object • Catalog match pending",
+      fact: "Maintains orbit through high horizontal speed around Earth.\nVisible or detectable during scheduled pass windows."
     };
   }
 
-  function getInterestingLines(item, isSatellite) {
-    if (isSatellite) {
-      return getSatelliteInfo(item).fact;
-    }
+  function getBriefing(item, isSat) {
+    if (isSat) return getOrbitalInfo(item).fact;
     const code = extractTypeCode(item);
     if (/GLEX|E35L|GL5T|GL7T|F900|CL35|C56X/i.test(code)) {
-      return "Business jets often fly point-to-point routes and higher altitudes.\nThey can reach regional or long-range airports off main trunk lines.";
+      return "Executive jets often fly direct point-to-point sectors.\nHigher cruise ceilings help avoid lower traffic congestion.";
     }
-    if (/B38M|A20N|A21N|B738|A320|A321/i.test(code)) {
-      return "Modern narrowbodies link major hubs and busy regional sectors.\nCruising near tropopause altitudes helps cut fuel burn on medium hops.";
+    return "Commercial sectors follow structured air corridors.\nTransponder replies refresh speed, track, and altitude live.";
+  }
+
+  async function fetchLiveIntel(item) {
+    const hex = extractHex(item);
+    const callsign = extractCallsign(item);
+    const key = `${hex}|${callsign}`;
+    if (!key.replace(/\|/g, "")) return null;
+    if (cache.has(key)) return cache.get(key);
+
+    const result = { route: "", operator: "", image: "" };
+    try {
+      if (callsign) {
+        const rRes = await fetch(`https://hexdb.io/api/v2/routes/icao/${callsign}`);
+        if (rRes.ok) {
+          const rJson = await rRes.json();
+          if (rJson && rJson.route) result.route = `ROUTE: ${rJson.route}`;
+        }
+      }
+      if (hex) {
+        const aRes = await fetch(`https://api.adsbdb.com/v0/aircraft/${hex}${callsign ? `?callsign=${encodeURIComponent(callsign)}` : ""}`);
+        if (aRes.ok) {
+          const aJson = await aRes.json();
+          const ac = aJson && aJson.response && aJson.response.aircraft;
+          const fr = aJson && aJson.response && aJson.response.flightroute;
+          if (ac && ac.registered_owner) result.operator = ac.registered_owner;
+          if (ac && ac.url_photo) result.image = ac.url_photo;
+          if (!result.route && fr && fr.origin && fr.destination) {
+            const o = fr.origin.iata_code || fr.origin.icao_code || "";
+            const d = fr.destination.iata_code || fr.destination.icao_code || "";
+            if (o && d) result.route = `ROUTE: ${o} -> ${d}`;
+          }
+        }
+      }
+    } catch (_) {
+      // Keep graceful fallback without raising runtime error
     }
-    return "Flight corridors keep opposing and crossing traffic separated.\nTransponder pings update ground trackers as the aircraft moves.";
+
+    cache.set(key, result);
+    return result;
   }
 
   const style = document.createElement("style");
@@ -151,7 +177,6 @@
       box-shadow: 0 0 28px rgba(0, 240, 255, 0.25), inset 0 0 18px rgba(0, 255, 65, 0.12);
       border-radius: 10px;
       padding: 14px;
-      position: relative;
     }
     .omega-edex-top {
       display: flex;
@@ -175,6 +200,29 @@
       font-weight: bold;
       cursor: pointer;
     }
+    .omega-scan-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 240, 255, 0.4);
+      background: rgba(0, 240, 255, 0.08);
+      font-size: 0.68rem;
+      color: #7df9ff;
+    }
+    .omega-scan-bar.active { display: flex; }
+    .omega-spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(0, 240, 255, 0.25);
+      border-top-color: #00f0ff;
+      border-radius: 50%;
+      animation: omegaSpin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes omegaSpin { to { transform: rotate(360deg); } }
     .omega-edex-hero {
       display: flex;
       gap: 10px;
@@ -227,6 +275,10 @@
         <span id="omegaEdexHeader">EDEX-UI // TARGET DOSSIER</span>
         <button class="omega-edex-close" id="omegaEdexClose">✕ CLOSE</button>
       </div>
+      <div class="omega-scan-bar" id="omegaScanBar">
+        <span class="omega-spinner"></span>
+        <span id="omegaScanText">FETCHING TELEMETRY & ROUTE DATA...</span>
+      </div>
       <div class="omega-edex-hero">
         <img id="omegaEdexImg" class="omega-edex-img" alt="Target visual">
         <div>
@@ -246,63 +298,83 @@
   modal.addEventListener("click", closeModal);
   document.getElementById("omegaEdexClose").addEventListener("click", closeModal);
 
-  window.openOmegaTargetPopup = function (targetId) {
-    const items = Array.isArray(window.allDetectedItems) ? window.allDetectedItems : [];
-    const item = items.find(x => String(x.id) === String(targetId));
-    if (!item) return;
-
-    const isSatellite = item.kind === "sat" || item.kind === "satellite" || /SAT/i.test(String(item.typeLabel || ""));
+  function renderModalContent(item, live) {
+    const isSat = item.kind === "sat" || item.kind === "satellite" || /SAT|ORBIT/i.test(String(item.typeLabel || ""));
     const card = document.querySelector(`#results .card[data-id="${CSS.escape(String(item.id))}"]`);
-    const intelText = card && card.querySelector(".omega-intel-box")
-      ? card.querySelector(".omega-intel-box").innerText.trim()
-      : "";
+    const intelText = card && card.querySelector(".omega-intel-box") ? card.querySelector(".omega-intel-box").innerText : "";
     const cardImg = card ? card.querySelector(".omega-intel-box img") : null;
 
     const imgEl = document.getElementById("omegaEdexImg");
-    imgEl.onerror = function () {
-      imgEl.style.display = "none";
-    };
+    imgEl.onerror = function () { imgEl.style.display = "none"; };
 
-    const hexClean = String(item.id || "").trim().toLowerCase();
-    const fallbackAcImg = /^[0-9a-f]{6}$/.test(hexClean)
-      ? `https://hexdb.io/api/v2/aircraft/${hexClean}/image/thumbnail`
-      : "";
-    const chosenImg = (cardImg && cardImg.getAttribute("src")) || fallbackAcImg;
-
-    if (chosenImg) {
-      imgEl.src = chosenImg;
+    const hex = extractHex(item);
+    const imgSrc = (live && live.image) || (cardImg && cardImg.getAttribute("src")) || (hex ? `https://hexdb.io/api/v2/aircraft/${hex}/image/thumbnail` : "");
+    if (imgSrc) {
+      imgEl.src = imgSrc;
       imgEl.style.display = "block";
     } else {
       imgEl.style.display = "none";
     }
 
-    const operatorLabel = isSatellite
-      ? getSatelliteInfo(item).origin
-      : getOperatorLabel(item, intelText);
-    const routeOrOrigin = isSatellite
-      ? getSatelliteInfo(item).origin
-      : (item.route || "ROUTE: UNLISTED / EN ROUTE");
-    const timingEta = item.timeStatus || "TIMING / ETA: LIVE TRACKING";
-    const capacity = getCapacityEstimate(item);
-    const interestingLines = getInterestingLines(item, isSatellite);
+    const prefixMatch = String(item.shortLabel || item.name || "").toUpperCase().match(/^([A-Z]{3})\d/);
+    const prefixOp = prefixMatch && CALLSIGN_OPERATORS[prefixMatch[1]];
+    const cardOpMatch = intelText.match(/AIRLINE\s*\/\s*OWNER:\s*([^\n]+)/i);
+    const cardOp = cardOpMatch ? cardOpMatch[1].trim() : "";
+
+    const operatorLabel = isSat
+      ? getOrbitalInfo(item).origin
+      : ((live && live.operator) || (cardOp && !/unlisted/i.test(cardOp) ? cardOp : "") || prefixOp || "Unlisted Operator");
+
+    const routeLabel = isSat
+      ? getOrbitalInfo(item).origin
+      : ((live && live.route) || item.route || "ROUTE: UNLISTED / EN ROUTE");
+
+    const timingLabel = item.timeStatus || "TIMING / ETA: LIVE TRACKING";
+    const capacityLabel = getCapacity(item);
 
     document.getElementById("omegaEdexHeader").textContent = `EDEX-UI // ${item.typeLabel || "TARGET"}`;
     document.getElementById("omegaEdexTitle").textContent = item.name || item.shortLabel;
-    document.getElementById("omegaEdexSub").textContent = `${operatorLabel} • ${timingEta}`;
+    document.getElementById("omegaEdexSub").textContent = `${operatorLabel} • ${timingLabel}`;
 
     document.getElementById("omegaEdexGrid").innerHTML = `
-      <div class="omega-edex-cell"><div class="omega-edex-lbl">ROUTE / ORIGIN</div><div class="omega-edex-val">${routeOrOrigin}</div></div>
-      <div class="omega-edex-cell"><div class="omega-edex-lbl">TIMING / ETA</div><div class="omega-edex-val">${timingEta}</div></div>
-      <div class="omega-edex-cell"><div class="omega-edex-lbl">PASSENGER CAPACITY</div><div class="omega-edex-val">${capacity}</div></div>
+      <div class="omega-edex-cell"><div class="omega-edex-lbl">ROUTE / ORIGIN</div><div class="omega-edex-val">${routeLabel}</div></div>
+      <div class="omega-edex-cell"><div class="omega-edex-lbl">TIMING / ETA</div><div class="omega-edex-val">${timingLabel}</div></div>
+      <div class="omega-edex-cell"><div class="omega-edex-lbl">PASSENGER CAPACITY</div><div class="omega-edex-val">${capacityLabel}</div></div>
       <div class="omega-edex-cell"><div class="omega-edex-lbl">OPERATOR / INTEL</div><div class="omega-edex-val">${operatorLabel}</div></div>
     `;
 
     document.getElementById("omegaEdexLog").textContent =
       `> TARGET: ${item.shortLabel || item.id} (${item.speedAlt || "N/A"})\n` +
-      `${interestingLines}`;
+      `${getBriefing(item, isSat)}`;
+  }
 
+  window.openOmegaTargetPopup = async function (targetId) {
+    const items = Array.isArray(window.allDetectedItems) ? window.allDetectedItems : [];
+    const item = items.find(x => String(x.id) === String(targetId));
+    if (!item) return;
+
+    const scanBar = document.getElementById("omegaScanBar");
+    renderModalContent(item, null);
+    scanBar.classList.add("active");
     modal.classList.add("open");
+
+    const minWait = new Promise(resolve => setTimeout(resolve, 1500));
+    const [live] = await Promise.all([fetchLiveIntel(item), minWait]);
+
+    if (modal.classList.contains("open")) {
+      renderModalContent(item, live);
+      scanBar.classList.remove("active");
+    }
   };
+
+  function prefetchScanTargets() {
+    const items = Array.isArray(window.allDetectedItems) ? window.allDetectedItems : [];
+    items.slice(0, 5).forEach(item => {
+      if (item && (item.kind === "jet" || item.kind === "aircraft")) {
+        fetchLiveIntel(item);
+      }
+    });
+  }
 
   function addPopupButtons() {
     document.querySelectorAll("#results .card[data-id]").forEach(card => {
@@ -326,9 +398,10 @@
       prevRender.apply(this, args);
       try {
         addPopupButtons();
+        prefetchScanTargets();
       } catch (err) {
         if (typeof window.logModuleError === "function") {
-          window.logModuleError("Modules/scifi-popup.js", err.message || "Popup button error");
+          window.logModuleError("Modules/scifi-popup.js", err.message || "Popup module error");
         }
       }
     };
