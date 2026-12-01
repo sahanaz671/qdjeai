@@ -1,5 +1,6 @@
 {
   "modules": [
-    "./Modules/test-ping.js"
+    "./Modules/test-ping.js",
+    "./Modules/target-intel.js"
   ]
 }
